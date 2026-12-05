@@ -76,8 +76,22 @@ jobs:
           "$tools/apksigner" verify --print-certs "$apk"
           original=$(find release-artifacts -maxdepth 1 -name 'NoveLA_v*.apk' -print -quit)
           test -n "$original"
-          clone_cert=$("$tools/apksigner" verify --print-certs "$apk" | grep 'Signer #1 certificate SHA-256 digest:')
-          original_cert=$("$tools/apksigner" verify --print-certs "$original" | grep 'Signer #1 certificate SHA-256 digest:')
+          # Build-tools versions label the signer differently (Signer #1 or V2 Signer).
+          # Compare only the verified SHA-256 digest, never an empty result.
+          certificate_digest() {
+            local report digest
+            report=$("$tools/apksigner" verify --print-certs "$1") || return 1
+            digest=$(printf '%s\n' "$report" | awk '/certificate SHA-256 digest:/ {print tolower($NF)}' | sort -u)
+            if ! [[ "$digest" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "Expected exactly one verified signer certificate digest" >&2
+              return 1
+            fi
+            printf '%s\n' "$digest"
+          }
+          clone_cert=$(certificate_digest "$apk")
+          original_cert=$(certificate_digest "$original")
+          echo "Clone signer SHA-256: $clone_cert"
+          echo "Original signer SHA-256: $original_cert"
           test "$clone_cert" = "$original_cert"
 
       - name: Set app version
