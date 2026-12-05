@@ -5,6 +5,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ApplyUserRegexRulesTest {
+    @Test
+    fun `color rule never alters displayed or spoken text`() {
+        val rule = RegexRule("Xiao", "", foregroundColor = "#FF0000")
+        assertEquals("Xiao Huang", applyUserRegexRules("Xiao Huang", listOf(rule)))
+    }
+
 
     private fun wholeWords(pattern: String, replacement: String = ""): RegexRule =
         RegexRule(pattern = pattern, replacement = replacement, wholeWordsOnly = true)

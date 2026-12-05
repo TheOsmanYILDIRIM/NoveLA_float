@@ -8,8 +8,10 @@ data class RegexRule(
     val replacement: String = "",
     val isEnabled: Boolean = true,
     val description: String = "",
-    val wholeWordsOnly: Boolean = false
+    val wholeWordsOnly: Boolean = false,
+    val foregroundColor: String = ""
 ) {
+    val isColorRule: Boolean get() = foregroundColor.isNotEmpty()
     /**
      * Pattern actually used for matching.
      *

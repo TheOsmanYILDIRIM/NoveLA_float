@@ -920,4 +920,14 @@
     <string name="reader_text_engraved">Engraved text</string>
     <string name="reader_engraving_intensity">Depth</string>
     <string name="reader_engraving_transparency">Text transparency</string>
+    <string name="regex_batch_title">Batch rules / presets</string>
+    <string name="regex_batch_help">Add rules without replacing existing patterns. Paste JSON, Pattern:/Replacement: pairs or tab-separated pairs. Turkish Pinyin changes reader text too.</string>
+    <string name="regex_batch_pinyin">Install Turkish Pinyin</string>
+    <string name="regex_batch_paste">Paste rules</string>
+    <string name="regex_batch_added">Added %d new rules. Duplicates skipped.</string>
+    <string name="regex_batch_import">Import</string>
+    <string name="regex_color_title">Text color (optional, display only)</string>
+    <string name="regex_color_hint">#RRGGBB</string>
+    <string name="regex_color_clear">Clear</string>
+    <string name="regex_batch_close">Close</string>
 </resources>

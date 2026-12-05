@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -37,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.BorderStroke
 import my.noveldokusha.core.models.RegexRule
+import my.noveldokusha.core.models.RegexRuleBatch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,6 +52,7 @@ fun RegexCleanupSettingsScreen(
 ) {
     val state by viewModel.uiState
     val filteredRules = viewModel.filteredRules
+    var showBatch by remember { mutableStateOf(false) }
     val focusManager = LocalFocusManager.current
 
     Column(
@@ -193,6 +197,18 @@ fun RegexCleanupSettingsScreen(
             }
         }
 
+        OutlinedButton(
+            onClick = { showBatch = true },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)
+        ) { Text(stringResource(R.string.regex_batch_title)) }
+
+        if (showBatch) {
+            RegexBatchDialog(
+                onDismiss = { showBatch = false },
+                onImport = viewModel::importRules
+            )
+        }
+
         // ── Search Bar ─────────────────────────────────────────────────────
         OutlinedTextField(
             value = state.searchQuery,
@@ -298,8 +314,8 @@ fun RegexCleanupSettingsScreen(
                     previewText = state.previewText.ifEmpty {
                         stringResource(id = R.string.preview_sample_text)
                     },
-                    onSave = { pattern, replacement, enabled, wholeWords, desc ->
-                        viewModel.onSaveRule(pattern, replacement, enabled, wholeWords, desc)
+                    onSave = { pattern, replacement, enabled, wholeWords, desc, color ->
+                        viewModel.onSaveRule(pattern, replacement, enabled, wholeWords, desc, color)
                     },
                     onPreviewChange = { viewModel.updatePreview(it) },
                     onDismiss = { viewModel.onDismissBottomSheet() }
@@ -381,7 +397,7 @@ private fun RegexRuleRow(
             text = rule.pattern,
             fontFamily = FontFamily.Monospace,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = ruleColor(rule.foregroundColor) ?: MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
@@ -475,12 +491,14 @@ private fun RegexRuleBottomSheetContent(
     validationError: String?,
     duplicatePatternError: Boolean,
     previewText: String,
-    onSave: (pattern: String, replacement: String, enabled: Boolean, wholeWordsOnly: Boolean, description: String) -> Unit,
+    onSave: (pattern: String, replacement: String, enabled: Boolean, wholeWordsOnly: Boolean, description: String, color: String) -> Unit,
     onPreviewChange: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     var pattern by remember { mutableStateOf(rule.pattern) }
     var replacement by remember { mutableStateOf(rule.replacement) }
+    var foregroundColor by remember { mutableStateOf(rule.foregroundColor) }
+    val validColor = RegexRuleBatch.validColor(foregroundColor)
     var description by remember { mutableStateOf(rule.description) }
     var isEnabled by remember { mutableStateOf(rule.isEnabled) }
     var wholeWordsOnly by remember { mutableStateOf(rule.wholeWordsOnly) }
@@ -501,6 +519,8 @@ private fun RegexRuleBottomSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .imePadding()
             .padding(horizontal = 16.dp)
             .padding(bottom = 24.dp)
     ) {
@@ -580,6 +600,29 @@ private fun RegexRuleBottomSheetContent(
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        // A nonempty color makes this a non-destructive display-only rule.
+        Text(stringResource(R.string.regex_color_title), style = MaterialTheme.typography.labelMedium)
+        OutlinedTextField(
+            value = foregroundColor,
+            onValueChange = { foregroundColor = it },
+            label = { Text(stringResource(R.string.regex_color_hint)) },
+            isError = !validColor,
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+            listOf("#E53935", "#00897B", "#1E88E5", "#F57C00", "#8E24AA").forEach { hex ->
+                Surface(
+                    onClick = { foregroundColor = hex },
+                    shape = CircleShape,
+                    color = ruleColor(hex) ?: MaterialTheme.colorScheme.primary,
+                    border = if (foregroundColor == hex) BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface) else null,
+                    modifier = Modifier.size(28.dp)
+                ) { }
+            }
+            TextButton(onClick = { foregroundColor = "" }) { Text(stringResource(R.string.regex_color_clear)) }
+        }
+
         // Replacement field
         Text(
             text = stringResource(id = R.string.replacement).uppercase(),
@@ -590,6 +633,7 @@ private fun RegexRuleBottomSheetContent(
         )
         OutlinedTextField(
             value = replacement,
+            enabled = foregroundColor.isEmpty(),
             onValueChange = { replacement = it },
             placeholder = {
                 Text(
@@ -747,7 +791,8 @@ private fun RegexRuleBottomSheetContent(
                     pattern = pattern,
                     replacement = replacement,
                     isEnabled = isEnabled,
-                    wholeWordsOnly = wholeWordsOnly
+                    wholeWordsOnly = wholeWordsOnly,
+                    foregroundColor = foregroundColor
                 )
             }
         }
@@ -785,8 +830,8 @@ private fun RegexRuleBottomSheetContent(
 
             Button(
                 onClick = {
-                    if (pattern.isNotEmpty() && isPatternValid) {
-                        onSave(pattern, replacement, isEnabled, wholeWordsOnly, description)
+                    if (pattern.isNotEmpty() && isPatternValid && validColor) {
+                        onSave(pattern, replacement, isEnabled, wholeWordsOnly, description, foregroundColor)
                     } else {
                         showError = true
                     }
@@ -818,7 +863,8 @@ private fun PreviewText(
     pattern: String,
     replacement: String,
     isEnabled: Boolean,
-    wholeWordsOnly: Boolean
+    wholeWordsOnly: Boolean,
+    foregroundColor: String = ""
 ) {
     if (!isEnabled || pattern.isEmpty()) {
         Text(
@@ -832,6 +878,21 @@ private fun PreviewText(
     // Single source of truth for the pattern the reader applies
     val effectivePattern = remember(pattern, wholeWordsOnly) {
         RegexRule(pattern = pattern, wholeWordsOnly = wholeWordsOnly).effectivePattern
+    }
+
+    if (foregroundColor.isNotEmpty()) {
+        val tint = ruleColor(foregroundColor)
+        val ranges = remember(effectivePattern, text) {
+            runCatching { Regex(effectivePattern).findAll(text).map { it.range }.toList() }.getOrDefault(emptyList())
+        }
+        val annotated = buildAnnotatedString {
+            append(text)
+            if (tint != null) ranges.filter { !it.isEmpty() }.forEach {
+                addStyle(androidx.compose.ui.text.SpanStyle(color = tint), it.first, it.last + 1)
+            }
+        }
+        Text(annotated, style = MaterialTheme.typography.bodySmall)
+        return
     }
 
     // Compute result using the same logic as the reader: text.replace(Regex(pattern), replacement)
@@ -852,44 +913,51 @@ private fun PreviewText(
         return
     }
 
-    // Pre-compute match ranges outside buildAnnotatedString (no try-catch inside composable)
-    val matches = remember(pattern, wholeWordsOnly, text) {
+    // Display the actual expanded replacement (including capture groups).
+    Text(resultText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+}
+
+private fun ruleColor(hex: String): androidx.compose.ui.graphics.Color? =
+    if (hex.isEmpty() || !RegexRuleBatch.validColor(hex)) null
+    else androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(hex))
+
+@Composable
+private fun RegexBatchDialog(onDismiss: () -> Unit, onImport: (List<RegexRule>) -> Int) {
+    var input by remember { mutableStateOf("") }
+    var feedback by remember { mutableStateOf<Int?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun install(rules: () -> List<RegexRule>) {
         try {
-            Regex(effectivePattern).findAll(text).toList()
+            feedback = onImport(rules())
+            error = null
         } catch (e: Exception) {
-            emptyList()
+            feedback = null
+            error = e.message ?: "Invalid rule"
         }
     }
-
-    val annotated = buildAnnotatedString {
-        var lastEnd = 0
-        for (match in matches) {
-            if (match.range.first > lastEnd) {
-                append(text.substring(lastEnd, match.range.first))
-            }
-            pushStyle(
-                androidx.compose.ui.text.SpanStyle(
-                    textDecoration = TextDecoration.LineThrough,
-                    color = MaterialTheme.colorScheme.error
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.regex_batch_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.regex_batch_help), style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = { install { RegexRuleBatch.turkishPinyin() } }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.regex_batch_pinyin))
+                }
+                OutlinedTextField(
+                    value = input, onValueChange = { input = it; feedback = null; error = null },
+                    label = { Text(stringResource(R.string.regex_batch_paste)) },
+                    minLines = 4, maxLines = 8, modifier = Modifier.fillMaxWidth()
                 )
-            )
-            append(match.value)
-            pop()
-            if (replacement.isNotEmpty()) {
-                pushStyle(androidx.compose.ui.text.SpanStyle(color = MaterialTheme.colorScheme.primary))
-                append(replacement)
-                pop()
+                feedback?.let { Text(stringResource(R.string.regex_batch_added, it), color = MaterialTheme.colorScheme.primary) }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
-            lastEnd = match.range.last + 1
-        }
-        if (lastEnd < text.length) {
-            append(text.substring(lastEnd))
-        }
-    }
-
-    Text(
-        text = annotated,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        confirmButton = {
+            Button(enabled = input.isNotBlank(), onClick = { install { RegexRuleBatch.parse(input) } }) {
+                Text(stringResource(R.string.regex_batch_import))
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.regex_batch_close)) } }
     )
 }

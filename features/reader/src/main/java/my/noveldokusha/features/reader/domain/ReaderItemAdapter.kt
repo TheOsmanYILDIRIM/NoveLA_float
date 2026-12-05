@@ -13,6 +13,9 @@ import android.text.Spannable
 import android.text.SpannableString
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import my.noveldokusha.core.models.RegexRule
+import my.noveldokusha.core.models.RegexRuleBatch
 import android.text.style.LeadingMarginSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.ReplacementSpan
@@ -90,6 +93,7 @@ internal class ReaderItemAdapter(
     private val currentTextColor: () -> String = { "" },
     private val currentSpokenWordRange: () -> IntRange? = { null },
     private val currentManualHighlight: () -> HighlightPosition? = { null },
+    private val currentRegexRules: () -> List<RegexRule> = { emptyList() },
 ) : ArrayAdapter<ReaderItem>(ctx, 0, list) {
     private val appFileResolver = AppFileResolver(ctx)
     override fun getCount() = super.getCount() + 2
@@ -256,7 +260,7 @@ internal class ReaderItemAdapter(
                 primaryText
             }
 
-            bind.bodyTranslated.text = displayPrimary
+            bind.bodyTranslated.text = applyRegexColors(displayPrimary)
             bind.bodyTranslated.textSize = currentFontSize()
             applyBodyFormatting(bind.bodyTranslated)
             bind.bodyTranslated.updateTextSelectability()
@@ -264,7 +268,7 @@ internal class ReaderItemAdapter(
             bind.bodyTranslated.letterSpacing = currentLetterSpacing()
             applyTextColor(bind.bodyTranslated, currentTextColor())
 
-            bind.bodyOriginal.text = secondaryText
+            bind.bodyOriginal.text = applyRegexColors(secondaryText)
             bind.bodyOriginal.textSize = currentFontSize() * 0.85f
             applyBodyFormatting(bind.bodyOriginal)
             bind.bodyOriginal.updateTextSelectability()
@@ -279,7 +283,7 @@ internal class ReaderItemAdapter(
                 item.textToDisplay
             }
 
-            bind.bodyTranslated.text = displayText
+            bind.bodyTranslated.text = applyRegexColors(displayText)
             bind.bodyTranslated.textSize = currentFontSize()
             applyBodyFormatting(bind.bodyTranslated)
             bind.bodyTranslated.updateTextSelectability()
@@ -441,7 +445,7 @@ internal class ReaderItemAdapter(
         }
         bind.titleTranslated.updateTextSelectability()
         bind.root.background = getItemReadingStateBackground(item)
-        bind.titleTranslated.text = item.textToDisplay
+        bind.titleTranslated.text = applyRegexColors(item.textToDisplay)
         bind.titleTranslated.typeface = currentTypefaceBold()
         (bind.titleTranslated as? RecessedTextView)?.apply {
             isEngraved = currentTextEngraved()
@@ -502,6 +506,34 @@ internal class ReaderItemAdapter(
             setOnClickListener { onClick() }
             setOnTouchListener(null)
         }
+    }
+
+    // Cache compiled rules; the existing engraved renderer already protects ForegroundColorSpan ranges.
+    private var cachedColorRules = emptyList<RegexRule>()
+    private var compiledColorRules = emptyList<Pair<Regex, Int>>()
+
+    private fun applyRegexColors(text: CharSequence): CharSequence {
+        val rules = currentRegexRules().filter { it.isEnabled && it.isColorRule }
+        if (rules != cachedColorRules) {
+            cachedColorRules = rules
+            compiledColorRules = rules.mapNotNull { rule ->
+                if (!RegexRuleBatch.validColor(rule.foregroundColor)) null
+                else runCatching {
+                    Regex(rule.effectivePattern) to android.graphics.Color.parseColor(rule.foregroundColor)
+                }.getOrNull()
+            }
+        }
+        if (compiledColorRules.isEmpty()) return text
+        var styled: SpannableStringBuilder? = null
+        for ((pattern, color) in compiledColorRules) {
+            for (match in pattern.findAll(text)) {
+                if (match.range.isEmpty()) continue
+                val output = styled ?: SpannableStringBuilder(text).also { styled = it }
+                output.setSpan(ForegroundColorSpan(color), match.range.first, match.range.last + 1,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+        return styled ?: text
     }
 
     private fun parseTextColor(hex: String): Int? =

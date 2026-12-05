@@ -484,6 +484,7 @@ class BackupDataService : Service() {
                                     put("isEnabled", rule.isEnabled)
                                     put("description", rule.description)
                                     put("wholeWordsOnly", rule.wholeWordsOnly)
+                                    put("foregroundColor", rule.foregroundColor)
                                 }
                             }
                         ))
@@ -496,6 +497,7 @@ class BackupDataService : Service() {
                                         put("isEnabled", rule.isEnabled)
                                         put("description", rule.description)
                                         put("wholeWordsOnly", rule.wholeWordsOnly)
+                                    put("foregroundColor", rule.foregroundColor)
                                     }
                                 }))
                             }

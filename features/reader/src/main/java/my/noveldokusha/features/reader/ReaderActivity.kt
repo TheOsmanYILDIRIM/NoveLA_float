@@ -241,6 +241,7 @@ class ReaderActivity : BaseActivity() {
                 },
                 currentSpokenWordRange = { viewModel.readerSpeaker.state.spokenWordRange.value },
                 currentManualHighlight = { viewModel.state.settings.manualHighlight.highlightedItem.value },
+                currentRegexRules = { appPreferences.effectiveRegexRules(viewModel.bookUrl) },
                 currentTextJustify = { appPreferences.READER_TEXT_JUSTIFY.value },
                 currentTextHyphenation = { appPreferences.READER_TEXT_HYPHENATION.value },
                 currentParagraphIndent = { appPreferences.READER_PARAGRAPH_INDENT.value },

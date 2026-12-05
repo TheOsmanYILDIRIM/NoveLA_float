@@ -899,7 +899,8 @@ class RestoreDataService : Service() {
                                 replacement = obj.optString("replacement", ""),
                                 isEnabled = obj.optBoolean("isEnabled", true),
                                 description = obj.optString("description", ""),
-                                wholeWordsOnly = obj.optBoolean("wholeWordsOnly", false)
+                                wholeWordsOnly = obj.optBoolean("wholeWordsOnly", false),
+                                foregroundColor = obj.optString("foregroundColor", "")
                             )
                         }
                         appPreferences.USER_REGEX_CLEANUP_RULES.value = rules
@@ -918,7 +919,8 @@ class RestoreDataService : Service() {
                                     replacement = obj.optString("replacement", ""),
                                     isEnabled = obj.optBoolean("isEnabled", true),
                                     description = obj.optString("description", ""),
-                                    wholeWordsOnly = obj.optBoolean("wholeWordsOnly", false)
+                                    wholeWordsOnly = obj.optBoolean("wholeWordsOnly", false),
+                                foregroundColor = obj.optString("foregroundColor", "")
                                 )
                             }
                         }

@@ -271,11 +271,35 @@ private fun countUnbalancedBrackets(str: String, open: Set<Char>, close: Set<Cha
 
 private fun countQuotes(str: String, quotes: Set<Char>): Int = str.count { it in quotes }
 
+// Reuse compiled expressions across paragraphs. Each call gets an immutable snapshot;
+// concurrent readers may replace the cache, but cannot change a running transformation.
+private data class CompiledCleanupRules(
+    val source: List<RegexRule>,
+    val patterns: List<Pair<Regex, RegexRule>>
+)
+
+@Volatile private var cleanupCache = CompiledCleanupRules(emptyList(), emptyList())
+
+private fun compiledCleanupRules(rules: List<RegexRule>): List<Pair<Regex, RegexRule>> {
+    val cached = cleanupCache
+    if (cached.source == rules) return cached.patterns
+    val snapshot = rules.toList()
+    val patterns = snapshot.filter { it.isEnabled && !it.isColorRule }.mapNotNull { rule ->
+        try {
+            Regex(rule.effectivePattern) to rule
+        } catch (e: Exception) {
+            println("Failed to compile user regex rule: ${e.message}, pattern: ${rule.effectivePattern}")
+            null
+        }
+    }
+    cleanupCache = CompiledCleanupRules(snapshot, patterns)
+    return patterns
+}
+
 internal fun applyUserRegexRules(text: String, rules: List<RegexRule>): String {
     var result = text
-    rules.filter { it.isEnabled }.forEach { rule ->
+    compiledCleanupRules(rules).forEach { (regex, rule) ->
         try {
-            val regex = Regex(rule.effectivePattern)
             result = result.replace(regex, rule.replacement)
         } catch (e: Exception) {
             println("Failed to apply user regex rule: ${e.message}, pattern: ${rule.effectivePattern}")

@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import my.noveldokusha.core.appPreferences.AppPreferences
 import my.noveldokusha.core.models.RegexRule
+import my.noveldokusha.core.models.RegexRuleBatch
 import my.noveldokusha.core.utils.StateExtra_StringNullable
 import my.noveldokusha.data.AppRepository
 import javax.inject.Inject
@@ -129,9 +130,10 @@ class RegexCleanupSettingsViewModel @Inject constructor(
         replacement: String,
         enabled: Boolean,
         wholeWordsOnly: Boolean,
-        description: String
+        description: String,
+        foregroundColor: String = ""
     ) {
-        if (!validateRegex(pattern)) {
+        if (!validateRegex(pattern) || !RegexRuleBatch.validColor(foregroundColor)) {
             uiState.value = uiState.value.copy(
                 validationError = pattern,
                 duplicatePatternError = false
@@ -162,7 +164,8 @@ class RegexCleanupSettingsViewModel @Inject constructor(
                 replacement = replacement.trim(),
                 isEnabled = enabled,
                 description = description.trim(),
-                wholeWordsOnly = wholeWordsOnly
+                wholeWordsOnly = wholeWordsOnly,
+                foregroundColor = foregroundColor
             )
 
             val editingIndex = uiState.value.editingIndex
@@ -176,6 +179,15 @@ class RegexCleanupSettingsViewModel @Inject constructor(
             loadRules()
             onDismissBottomSheet()
         }
+    }
+
+    // Import is atomic: validate every rule before touching preferences; existing rules win.
+    fun importRules(rules: List<RegexRule>): Int {
+        val current = targetRules
+        val merged = RegexRuleBatch.merge(current, rules)
+        if (merged.size != current.size) targetRules = merged
+        uiState.value = uiState.value.copy(rules = merged)
+        return merged.size - current.size
     }
 
     fun onDeleteRule(pattern: String) {

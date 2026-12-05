@@ -893,4 +893,14 @@
     <string name="reader_text_engraved">Girintili yazı</string>
     <string name="reader_engraving_intensity">Yoğunluk</string>
     <string name="reader_engraving_transparency">Yazı saydamlığı</string>
+    <string name="regex_batch_title">Toplu kurallar / hazır paketler</string>
+    <string name="regex_batch_help">Mevcut kurallar korunur. JSON, Pattern:/Replacement: çiftleri veya sekmeyle ayrılmış çiftleri yapıştır. Türkçe Pinyin ekrandaki metni de değiştirir.</string>
+    <string name="regex_batch_pinyin">Türkçe Çince telaffuz paketini ekle</string>
+    <string name="regex_batch_paste">Kuralları yapıştır</string>
+    <string name="regex_batch_added">%d yeni kural eklendi. Mevcut eşleşmeler atlandı.</string>
+    <string name="regex_batch_import">İçe aktar</string>
+    <string name="regex_color_title">Yazı rengi (isteğe bağlı, sadece görünüm)</string>
+    <string name="regex_color_hint">&#35;RRGGBB</string>
+    <string name="regex_color_clear">Temizle</string>
+    <string name="regex_batch_close">Kapat</string>
 </resources>
