@@ -24,7 +24,8 @@ data class RegexCleanupUiState(
     val validationError: String? = null,
     val duplicatePatternError: Boolean = false,
     val previewText: String = "",
-    val deleteConfirmationPattern: String? = null
+    val deleteConfirmationPattern: String? = null,
+    val deleteConfirmationGroup: String? = null
 )
 
 @HiltViewModel
@@ -53,7 +54,7 @@ class RegexCleanupSettingsViewModel @Inject constructor(
             if (query.isEmpty()) return uiState.value.rules
             return uiState.value.rules.filter {
                 it.pattern.lowercase().contains(query) ||
-                it.description.lowercase().contains(query)
+                it.description.lowercase().contains(query) || it.groupName.lowercase().contains(query)
             }
         }
 
@@ -94,6 +95,7 @@ class RegexCleanupSettingsViewModel @Inject constructor(
 
     fun onSearchQueryChange(query: String) {
         _searchQuery.value = query
+        uiState.value = uiState.value.copy(searchQuery = query)
     }
 
     fun onAddRule() {
@@ -144,8 +146,8 @@ class RegexCleanupSettingsViewModel @Inject constructor(
         // Проверка на дублирование pattern
         val trimmedPattern = pattern.trim()
         val currentRules = targetRules
-        val isDuplicate = currentRules.any { it.pattern == trimmedPattern &&
-            uiState.value.editingIndex?.let { idx -> currentRules.indexOf(it) != idx } ?: true
+        val isDuplicate = currentRules.withIndex().any { (index, rule) ->
+            rule.pattern == trimmedPattern && index != uiState.value.editingIndex
         }
         if (isDuplicate) {
             uiState.value = uiState.value.copy(
@@ -165,7 +167,9 @@ class RegexCleanupSettingsViewModel @Inject constructor(
                 isEnabled = enabled,
                 description = description.trim(),
                 wholeWordsOnly = wholeWordsOnly,
-                foregroundColor = foregroundColor
+                foregroundColor = foregroundColor,
+                batchId = uiState.value.editingRule?.groupId.orEmpty(),
+                batchName = uiState.value.editingRule?.groupName.orEmpty()
             )
 
             val editingIndex = uiState.value.editingIndex
@@ -182,12 +186,58 @@ class RegexCleanupSettingsViewModel @Inject constructor(
     }
 
     // Import is atomic: validate every rule before touching preferences; existing rules win.
-    fun importRules(rules: List<RegexRule>): Int {
+    fun importRules(rules: List<RegexRule>, groupName: String, pinyin: Boolean): Int {
         val current = targetRules
-        val merged = RegexRuleBatch.merge(current, rules)
+        val id = if (pinyin) "pinyin-tr-v1" else java.util.UUID.randomUUID().toString()
+        val grouped = RegexRuleBatch.grouped(rules, id, groupName.trim().take(80))
+        val merged = RegexRuleBatch.merge(current, grouped)
         if (merged.size != current.size) targetRules = merged
         uiState.value = uiState.value.copy(rules = merged)
         return merged.size - current.size
+    }
+
+    fun toggleGroup(id: String) {
+        val current = targetRules
+        val members = current.filter { it.groupId == id }
+        if (members.isEmpty()) return
+        val next = RegexRuleBatch.setGroupEnabled(current, id, members.any { !it.isEnabled })
+        targetRules = next
+        uiState.value = uiState.value.copy(rules = next)
+    }
+
+    fun requestDeleteGroup(id: String) {
+        uiState.value = uiState.value.copy(deleteConfirmationGroup = id)
+    }
+
+    fun dismissDeleteGroup() {
+        uiState.value = uiState.value.copy(deleteConfirmationGroup = null)
+    }
+
+    fun confirmDeleteGroup() {
+        val id = uiState.value.deleteConfirmationGroup ?: return
+        val next = RegexRuleBatch.deleteGroup(targetRules, id)
+        targetRules = next
+        uiState.value = uiState.value.copy(rules = next, deleteConfirmationGroup = null)
+    }
+
+    // Moving a collapsed group is an explicit block move; ordinary edits never reorder it.
+    fun moveGroup(id: String, direction: Int) {
+        val rules = targetRules
+        val first = rules.indexOfFirst { it.groupId == id }
+        val last = rules.indexOfLast { it.groupId == id }
+        if (first < 0) return
+        val neighborIndex = if (direction < 0) first - 1 else last + 1
+        val neighbor = rules.getOrNull(neighborIndex) ?: return
+        val neighborId = neighbor.groupId
+        val members = rules.filter { it.groupId == id }
+        val rest = rules.filterNot { it.groupId == id }.toMutableList()
+        val target = if (neighborId.isEmpty()) rest.indexOf(neighbor)
+            else if (direction < 0) rest.indexOfFirst { it.groupId == neighborId }
+            else rest.indexOfLast { it.groupId == neighborId }
+        if (target < 0) return
+        rest.addAll(if (direction < 0) target else target + 1, members)
+        targetRules = rest
+        uiState.value = uiState.value.copy(rules = rest)
     }
 
     fun onDeleteRule(pattern: String) {
@@ -223,8 +273,15 @@ class RegexCleanupSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             val currentRules = targetRules.toMutableList()
             if (fromIndex in currentRules.indices && toIndex in currentRules.indices) {
+                val from = currentRules[fromIndex]
+                val to = currentRules[toIndex]
+                if (from.groupId.isNotEmpty() && from.groupId != to.groupId) return@launch
                 val item = currentRules.removeAt(fromIndex)
-                currentRules.add(toIndex, item)
+                val insert = if (from.groupId.isEmpty() && to.groupId.isNotEmpty()) {
+                    if (fromIndex < toIndex) currentRules.indexOfLast { it.groupId == to.groupId } + 1
+                    else currentRules.indexOfFirst { it.groupId == to.groupId }
+                } else toIndex
+                currentRules.add(insert, item)
                 targetRules = currentRules
             }
             loadRules()

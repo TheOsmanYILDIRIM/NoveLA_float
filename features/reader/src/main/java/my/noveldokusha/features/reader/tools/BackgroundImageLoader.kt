@@ -74,6 +74,9 @@ internal class BackgroundImageLoader(
                 // Первая конструкция (ReaderActivity) сканирует backgroundsDir: после рестарта
                 // процесса импортированные фоновые картинки снова видны в UI.
                 refreshAvailableBackgrounds()
+            } else {
+                val imported = scanImported()
+                if (availableBackgrounds.value != imported) refreshAvailableBackgrounds()
             }
         }
 

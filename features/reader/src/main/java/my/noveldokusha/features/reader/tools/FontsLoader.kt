@@ -50,6 +50,7 @@ internal class FontsLoader(
         private val typeFaceNORMALCache = mutableMapOf<String, Typeface>()
         private val typeFaceBOLDCache = mutableMapOf<String, Typeface>()
         private val fontFamilyCache = mutableMapOf<String, FontFamily>()
+        private var importedFingerprint = emptyList<Triple<String, Long, Long>>()
 
         /** Инвалидирует кэши для ВСЕХ экземпляров FontsLoader. */
         fun resetCaches() {
@@ -111,7 +112,11 @@ internal class FontsLoader(
         private fun refreshAvailableFonts() {
             resetCaches()
             availableFonts.value = systemFonts + scanImported()
+            importedFingerprint = fingerprint()
         }
+
+        private fun fingerprint() = fontsDir().listFiles().orEmpty().filter { it.isFile }
+            .map { Triple(it.name, it.lastModified(), it.length()) }.sortedBy { it.first }
 
         /** Инициализирует статический appContext и сканирует fontsDir при первой конструкции. */
         private fun initAppContext(context: Context) {
@@ -120,6 +125,9 @@ internal class FontsLoader(
                 // Первая конструкция (ReaderActivity) сканирует fontsDir: после рестарта
                 // процесса импортированные шрифты снова видны в дропдауне.
                 refreshAvailableFonts()
+            } else {
+                // A settings restore may have replaced imported files in this process.
+                if (importedFingerprint != fingerprint()) refreshAvailableFonts()
             }
         }
 

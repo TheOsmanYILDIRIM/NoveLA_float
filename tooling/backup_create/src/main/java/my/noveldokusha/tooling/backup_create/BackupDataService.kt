@@ -20,6 +20,7 @@ import my.noveldokusha.coreui.states.NotificationsCenter
 import my.noveldokusha.coreui.states.text
 import my.noveldokusha.coreui.states.title
 import my.noveldokusha.core.appPreferences.AppPreferences
+import my.noveldokusha.core.appPreferences.AppearanceBackupAssets
 import my.noveldokusha.core.AppFileResolver
 import my.noveldokusha.data.AppRepository
 import my.noveldokusha.data.CoverRepository
@@ -394,7 +395,9 @@ class BackupDataService : Service() {
                 run {
                     val entry = ZipEntry("settings.json")
                     entry.method = ZipOutputStream.DEFLATED
+                    AppearanceBackupAssets.write(this@BackupDataService.filesDir, zip)
                     val settingsJson = JSONObject().apply {
+                        put("PORTABLE_SETTINGS_V1", appPreferences.exportPortableSettings())
                         put("TRANSLATION_GOOGLE_PA_API_KEYS", appPreferences.TRANSLATION_GOOGLE_PA_API_KEYS.value)
                         put("TRANSLATION_GEMINI_API_KEY", appPreferences.TRANSLATION_GEMINI_API_KEY.value)
                         put("TRANSLATION_GEMINI_MODEL", appPreferences.TRANSLATION_GEMINI_MODEL.value)
@@ -485,6 +488,8 @@ class BackupDataService : Service() {
                                     put("description", rule.description)
                                     put("wholeWordsOnly", rule.wholeWordsOnly)
                                     put("foregroundColor", rule.foregroundColor)
+                                    put("batchId", rule.groupId)
+                                    put("batchName", rule.groupName)
                                 }
                             }
                         ))
@@ -498,6 +503,8 @@ class BackupDataService : Service() {
                                         put("description", rule.description)
                                         put("wholeWordsOnly", rule.wholeWordsOnly)
                                     put("foregroundColor", rule.foregroundColor)
+                                    put("batchId", rule.groupId)
+                                    put("batchName", rule.groupName)
                                     }
                                 }))
                             }

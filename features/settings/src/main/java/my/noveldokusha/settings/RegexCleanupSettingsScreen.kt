@@ -53,6 +53,7 @@ fun RegexCleanupSettingsScreen(
     val state by viewModel.uiState
     val filteredRules = viewModel.filteredRules
     var showBatch by remember { mutableStateOf(false) }
+    var expandedGroups by remember { mutableStateOf(setOf<String>()) }
     val focusManager = LocalFocusManager.current
 
     Column(
@@ -268,31 +269,79 @@ fun RegexCleanupSettingsScreen(
                     .padding(horizontal = 14.dp)
                     .then(if (applyStatusBarPadding) Modifier.navigationBarsPadding() else Modifier)
             ) {
-                itemsIndexed(
-                    items = filteredRules,
-                    key = { index, _ -> "rule_$index" }
-                ) { index, rule ->
+                val groups = filteredRules.filter { it.groupId.isNotEmpty() }.groupBy { it.groupId }
+                val displayed = mutableSetOf<String>()
+                for ((position, rule) in filteredRules.withIndex()) {
+                    val id = rule.groupId
+                    if (id.isEmpty()) {
+                        item(key = "single:" + position + ":" + rule.pattern) {
                     RegexRuleRow(
                         rule = rule,
-                        isLast = index == filteredRules.lastIndex,
+                        isLast = false,
                         onEdit = {
-                            val realIndex = state.rules.indexOf(rule)
-                            if (realIndex >= 0) viewModel.onEditRule(realIndex)
+                            val index = state.rules.indexOf(rule)
+                            if (index >= 0) viewModel.onEditRule(index)
                         },
                         onDelete = { viewModel.onDeleteRule(rule.pattern) },
                         onToggle = {
-                            val realIndex = state.rules.indexOf(rule)
-                            if (realIndex >= 0) viewModel.onToggleRule(realIndex)
+                            val index = state.rules.indexOf(rule)
+                            if (index >= 0) viewModel.onToggleRule(index)
                         },
                         onMoveUp = {
-                            val realIndex = state.rules.indexOf(rule)
-                            if (realIndex > 0) viewModel.onMoveRule(realIndex, realIndex - 1)
+                            val index = state.rules.indexOf(rule)
+                            if (index > 0) viewModel.onMoveRule(index, index - 1)
                         },
                         onMoveDown = {
-                            val realIndex = state.rules.indexOf(rule)
-                            if (realIndex < state.rules.size - 1) viewModel.onMoveRule(realIndex, realIndex + 1)
+                            val index = state.rules.indexOf(rule)
+                            if (index >= 0 && index < state.rules.lastIndex) viewModel.onMoveRule(index, index + 1)
                         }
                     )
+                        }
+                    } else if (displayed.add(id)) {
+                        val all = state.rules.filter { it.groupId == id }
+                        val expanded = id in expandedGroups || state.searchQuery.isNotBlank()
+                        item(key = "group:" + id) {
+                            RegexGroupRow(
+                                title = if (id == "pinyin-tr-v1") stringResource(R.string.regex_group_pinyin)
+                                    else rule.groupName.ifBlank { stringResource(R.string.regex_group_default) },
+                                count = all.size,
+                                enabled = all.all { it.isEnabled },
+                                expanded = expanded,
+                                onExpand = {
+                                    expandedGroups = if (id in expandedGroups) expandedGroups - id else expandedGroups + id
+                                },
+                                onToggle = { viewModel.toggleGroup(id) },
+                                onDelete = { viewModel.requestDeleteGroup(id) },
+                                onMoveUp = { viewModel.moveGroup(id, -1) },
+                                onMoveDown = { viewModel.moveGroup(id, 1) }
+                            )
+                        }
+                        if (expanded) itemsIndexed(groups.getValue(id), key = { index, member -> "member:" + id + ":" + index + ":" + member.pattern }) { _, rule ->
+                            Box(Modifier.padding(start = 16.dp)) {
+                    RegexRuleRow(
+                        rule = rule,
+                        isLast = false,
+                        onEdit = {
+                            val index = state.rules.indexOf(rule)
+                            if (index >= 0) viewModel.onEditRule(index)
+                        },
+                        onDelete = { viewModel.onDeleteRule(rule.pattern) },
+                        onToggle = {
+                            val index = state.rules.indexOf(rule)
+                            if (index >= 0) viewModel.onToggleRule(index)
+                        },
+                        onMoveUp = {
+                            val index = state.rules.indexOf(rule)
+                            if (index > 0) viewModel.onMoveRule(index, index - 1)
+                        },
+                        onMoveDown = {
+                            val index = state.rules.indexOf(rule)
+                            if (index >= 0 && index < state.rules.lastIndex) viewModel.onMoveRule(index, index + 1)
+                        }
+                    )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -321,6 +370,16 @@ fun RegexCleanupSettingsScreen(
                     onDismiss = { viewModel.onDismissBottomSheet() }
                 )
             }
+        }
+
+        state.deleteConfirmationGroup?.let {
+            AlertDialog(
+                onDismissRequest = viewModel::dismissDeleteGroup,
+                title = { Text(stringResource(R.string.regex_group_delete)) },
+                text = { Text(stringResource(R.string.regex_group_delete_help)) },
+                confirmButton = { TextButton(onClick = viewModel::confirmDeleteGroup) { Text(stringResource(R.string.delete)) } },
+                dismissButton = { TextButton(onClick = viewModel::dismissDeleteGroup) { Text(stringResource(R.string.cancel)) } }
+            )
         }
 
         // ── Delete Confirmation Dialog ─────────────────────────────────────
@@ -372,6 +431,34 @@ fun RegexCleanupSettingsScreen(
 // ─────────────────────────────────────────────────────────────────────────────
 //  Single Rule Row
 // ─────────────────────────────────────────────────────────────────────────────
+
+@Composable
+private fun RegexGroupRow(
+    title: String, count: Int, enabled: Boolean, expanded: Boolean,
+    onExpand: () -> Unit, onToggle: () -> Unit, onDelete: () -> Unit,
+    onMoveUp: () -> Unit, onMoveDown: () -> Unit
+) {
+    Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).clickable(onClick = onExpand).padding(vertical = 8.dp)) {
+                Text((if (expanded) "▾ " else "▸ ") + title, style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(R.string.regex_group_count, count), style = MaterialTheme.typography.labelSmall)
+            }
+            Switch(checked = enabled, onCheckedChange = { onToggle() })
+            IconButton(onClick = onMoveUp, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Default.ArrowUpward, contentDescription = "Move up", modifier = Modifier.size(16.dp))
+            }
+            IconButton(onClick = onMoveDown, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Default.ArrowDownward, contentDescription = "Move down", modifier = Modifier.size(16.dp))
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete), modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
 
 @Composable
 private fun RegexRuleRow(
@@ -922,13 +1009,15 @@ private fun ruleColor(hex: String): androidx.compose.ui.graphics.Color? =
     else androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(hex))
 
 @Composable
-private fun RegexBatchDialog(onDismiss: () -> Unit, onImport: (List<RegexRule>) -> Int) {
+private fun RegexBatchDialog(onDismiss: () -> Unit, onImport: (List<RegexRule>, String, Boolean) -> Int) {
     var input by remember { mutableStateOf("") }
+    var groupName by remember { mutableStateOf("") }
+    val defaultName = stringResource(R.string.regex_group_default)
     var feedback by remember { mutableStateOf<Int?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    fun install(rules: () -> List<RegexRule>) {
+    fun install(pinyin: Boolean = false, rules: () -> List<RegexRule>) {
         try {
-            feedback = onImport(rules())
+            feedback = onImport(rules(), groupName.ifBlank { defaultName }, pinyin)
             error = null
         } catch (e: Exception) {
             feedback = null
@@ -941,9 +1030,14 @@ private fun RegexBatchDialog(onDismiss: () -> Unit, onImport: (List<RegexRule>) 
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.regex_batch_help), style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = { install { RegexRuleBatch.turkishPinyin() } }, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { install(true) { RegexRuleBatch.turkishPinyin() } }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.regex_batch_pinyin))
                 }
+                OutlinedTextField(
+                    value = groupName, onValueChange = { groupName = it.take(80) },
+                    label = { Text(stringResource(R.string.regex_group_name)) },
+                    singleLine = true, modifier = Modifier.fillMaxWidth()
+                )
                 OutlinedTextField(
                     value = input, onValueChange = { input = it; feedback = null; error = null },
                     label = { Text(stringResource(R.string.regex_batch_paste)) },

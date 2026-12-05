@@ -24,6 +24,7 @@ import my.noveldokusha.coreui.states.removeProgressBar
 import my.noveldokusha.coreui.states.text
 import my.noveldokusha.coreui.states.title
 import my.noveldokusha.core.appPreferences.AppPreferences
+import my.noveldokusha.core.appPreferences.AppearanceBackupAssets
 import my.noveldokusha.core.appPreferences.NovelPromptData
 import my.noveldokusha.core.appPreferences.TranslationLangPair
 import my.noveldokusha.core.models.RegexRule
@@ -255,7 +256,9 @@ class RestoreDataService : Service() {
             return@withContext false
         }
 
-        // Close the source on every exit path: returns, errors, cancellation
+        // Close the source and staged appearance assets on every exit path.
+        val appearance = AppearanceBackupAssets.Restore(File(context.cacheDir, "appearance_restore_" + java.util.UUID.randomUUID()))
+        var portableSettings: JSONObject? = null
         try {
             // Declared size of the backup file — logged when the archive turns out truncated
             val backupFileSize: Long? = try {
@@ -638,6 +641,7 @@ class RestoreDataService : Service() {
 
                     val settingsString = settingsInputStream.bufferedReader().readText()
                     val settingsJson = JSONObject(settingsString)
+                    portableSettings = settingsJson.optJSONObject("PORTABLE_SETTINGS_V1")
 
                     // Restore API keys
                     if (settingsJson.has("TRANSLATION_GOOGLE_PA_API_KEYS")) {
@@ -900,7 +904,9 @@ class RestoreDataService : Service() {
                                 isEnabled = obj.optBoolean("isEnabled", true),
                                 description = obj.optString("description", ""),
                                 wholeWordsOnly = obj.optBoolean("wholeWordsOnly", false),
-                                foregroundColor = obj.optString("foregroundColor", "")
+                                foregroundColor = obj.optString("foregroundColor", ""),
+                                batchId = obj.optString("batchId", ""),
+                                batchName = obj.optString("batchName", "")
                             )
                         }
                         appPreferences.USER_REGEX_CLEANUP_RULES.value = rules
@@ -920,7 +926,9 @@ class RestoreDataService : Service() {
                                     isEnabled = obj.optBoolean("isEnabled", true),
                                     description = obj.optString("description", ""),
                                     wholeWordsOnly = obj.optBoolean("wholeWordsOnly", false),
-                                foregroundColor = obj.optString("foregroundColor", "")
+                                foregroundColor = obj.optString("foregroundColor", ""),
+                                batchId = obj.optString("batchId", ""),
+                                batchName = obj.optString("batchName", "")
                                 )
                             }
                         }
@@ -1032,6 +1040,7 @@ class RestoreDataService : Service() {
                                     databaseTempFile = f
                                 }
                                 entry.name == "settings.json" -> mergeToSettings(zipStream)
+                                entry.name.startsWith(AppearanceBackupAssets.PREFIX) -> appearance.stage(entry.name, zipStream)
                                 entry.name.startsWith("lua_extensions/") && overwritePlugins -> mergeToLuaExtensions(entry, zipStream)
                                 entry.name.startsWith("lua_extensions/") -> Timber.d("restoreData: Skipping plugin (overwritePlugins=false): ${entry.name}")
                                 entry.name.startsWith("books/") -> mergeToBookFolder(entry, zipStream)
@@ -1139,6 +1148,13 @@ class RestoreDataService : Service() {
                 Timber.e(e, "restoreData: cover validation failed")
             }
 
+            // New appearance fields are only applied after the archive/database gate.
+            portableSettings?.let { settings ->
+                appearance.publish(context.filesDir)
+                appPreferences.restorePortableSettings(settings)
+                Timber.d("restoreData: Portable settings and appearance files restored")
+            }
+
             File(context.cacheDir, "image_cache").deleteRecursively()
 
             // Clear source cache to force LuaSourceProvider to reload from restored lua_extensions/
@@ -1165,6 +1181,7 @@ class RestoreDataService : Service() {
             // Cache/source cleanup above handles everything the restart was meant to.
             true
         } finally {
+            appearance.close()
             inputStream.close()
         }
     }

@@ -46,10 +46,14 @@ android {
 
     defaultConfig {
         applicationId = if (cliCustomSettings.cloneBuild) "my.novela.clone" else "my.novela"
-        // Preserve the original clone update track: GITHUB_RUN_NUMBER + 39000.
-        versionCode = if (cliCustomSettings.cloneBuild)
-            (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.let { 39000 + it } ?: 39)
-        else 39
+        // A shared commit-derived sequence avoids version downgrades between
+        // the independently numbered manual and nightly workflows. Previous clone codes were 39000 + run.
+        versionCode = if (cliCustomSettings.cloneBuild) {
+            val commitSeconds = providers.exec {
+                commandLine("git", "log", "-1", "--format=%ct")
+            }.standardOutput.asText.get().trim().toLong()
+            (40000L + commitSeconds / 60L).toInt()
+        } else 39
         versionName = "1.6.1"
         base.archivesName.set(if (cliCustomSettings.cloneBuild) "NoveLA_Clone_v$versionName" else "NoveLA_v$versionName")
         manifestPlaceholders["appLabel"] = if (cliCustomSettings.cloneBuild) "NoveLA Clone" else "NoveLA"

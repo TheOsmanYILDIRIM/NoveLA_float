@@ -1735,6 +1735,182 @@ class AppPreferences @Inject constructor(
             .apply()
     }
 
+    /**
+     * Versioned portable settings allowlist. Legacy JSON keys retain their existing format.
+     * Device-specific SAF grants, caches, timestamps and onboarding state are excluded.
+     * Read live typed values, including defaults, so restoring a new backup is reproducible.
+     */
+    private fun portableSettingsValues(): Map<String, Any> = mapOf(
+        "APP_LANGUAGE_CODE" to APP_LANGUAGE_CODE.value,
+        "IS_FOLLOW_SYSTEM_LANGUAGE" to IS_FOLLOW_SYSTEM_LANGUAGE.value,
+        "APP_THEME" to APP_THEME.value,
+        "THEME_DARK_MODE" to THEME_DARK_MODE.value,
+        "READER_FONT_SIZE" to READER_FONT_SIZE.value,
+        "READER_FONT_FAMILY" to READER_FONT_FAMILY.value,
+        "READER_LINE_HEIGHT" to READER_LINE_HEIGHT.value,
+        "READER_PARAGRAPH_SPACING" to READER_PARAGRAPH_SPACING.value,
+        "READER_LETTER_SPACING" to READER_LETTER_SPACING.value,
+        "READER_TEXT_COLOR" to READER_TEXT_COLOR.value,
+        "READER_TEXT_COLOR_MODE" to READER_TEXT_COLOR_MODE.value,
+        "READER_TEXT_CONTRAST_OFFSET" to READER_TEXT_CONTRAST_OFFSET.value,
+        "READER_BACKGROUND_IMAGE" to READER_BACKGROUND_IMAGE.value,
+        "READER_TEXT_JUSTIFY" to READER_TEXT_JUSTIFY.value,
+        "READER_TEXT_HYPHENATION" to READER_TEXT_HYPHENATION.value,
+        "READER_PARAGRAPH_INDENT" to READER_PARAGRAPH_INDENT.value,
+        "READER_PARAGRAPH_FIRST_LETTER_BOLD" to READER_PARAGRAPH_FIRST_LETTER_BOLD.value,
+        "READER_SENTENCE_SPLITTING" to READER_SENTENCE_SPLITTING.value,
+        "READER_TEXT_BOLD" to READER_TEXT_BOLD.value,
+        "READER_TEXT_ITALIC" to READER_TEXT_ITALIC.value,
+        "READER_TEXT_UNDERLINE" to READER_TEXT_UNDERLINE.value,
+        "READER_TEXT_SHADOW" to READER_TEXT_SHADOW.value,
+        "READER_TEXT_ENGRAVED" to READER_TEXT_ENGRAVED.value,
+        "READER_ENGRAVING_ENGINE" to READER_ENGRAVING_ENGINE.value,
+        "READER_ENGRAVING_INTENSITY" to READER_ENGRAVING_INTENSITY.value,
+        "READER_ENGRAVING_TRANSPARENCY" to READER_ENGRAVING_TRANSPARENCY.value,
+        "READER_TEXT_SMOOTH" to READER_TEXT_SMOOTH.value,
+        "READER_MARGIN_LEFT" to READER_MARGIN_LEFT.value,
+        "READER_MARGIN_RIGHT" to READER_MARGIN_RIGHT.value,
+        "READER_MARGIN_TOP" to READER_MARGIN_TOP.value,
+        "READER_MARGIN_BOTTOM" to READER_MARGIN_BOTTOM.value,
+        "READER_TEXT_TO_SPEECH_VOICE_ID" to READER_TEXT_TO_SPEECH_VOICE_ID.value,
+        "READER_TEXT_TO_SPEECH_VOICE_ID_ORIGINAL" to READER_TEXT_TO_SPEECH_VOICE_ID_ORIGINAL.value,
+        "READER_TEXT_TO_SPEECH_VOICE_ENGINE" to READER_TEXT_TO_SPEECH_VOICE_ENGINE.value,
+        "READER_TEXT_TO_SPEECH_VOICE_SPEED" to READER_TEXT_TO_SPEECH_VOICE_SPEED.value,
+        "READER_TEXT_TO_SPEECH_VOICE_PITCH" to READER_TEXT_TO_SPEECH_VOICE_PITCH.value,
+        "READER_TEXT_TO_SPEECH_SAVED_PREDEFINED_LIST" to Json.encodeToString(READER_TEXT_TO_SPEECH_SAVED_PREDEFINED_LIST.value),
+        "FLOATING_TTS_ENABLED" to FLOATING_TTS_ENABLED.value,
+        "FLOATING_TTS_SHOW_OUTSIDE_APP" to FLOATING_TTS_SHOW_OUTSIDE_APP.value,
+        "FLOATING_TTS_OPACITY" to FLOATING_TTS_OPACITY.value,
+        "FLOATING_TTS_POS_X" to FLOATING_TTS_POS_X.value,
+        "FLOATING_TTS_POS_Y" to FLOATING_TTS_POS_Y.value,
+        "FLOATING_TTS_PANEL_WIDTH" to FLOATING_TTS_PANEL_WIDTH.value,
+        "FLOATING_TTS_PANEL_POS_X" to FLOATING_TTS_PANEL_POS_X.value,
+        "FLOATING_TTS_PANEL_POS_Y" to FLOATING_TTS_PANEL_POS_Y.value,
+        "FLOATING_TTS_PARAGRAPH_MODE" to FLOATING_TTS_PARAGRAPH_MODE.value,
+        "FLOATING_TTS_GLOW_MODE" to FLOATING_TTS_GLOW_MODE.value,
+        "READER_SELECTABLE_TEXT" to READER_SELECTABLE_TEXT.value,
+        "READER_KEEP_SCREEN_ON" to READER_KEEP_SCREEN_ON.value,
+        "READER_FULL_SCREEN" to READER_FULL_SCREEN.value,
+        "READER_SINGLE_TAP_TO_OPEN_SETTINGS" to READER_SINGLE_TAP_TO_OPEN_SETTINGS.value,
+        "TTS_HIGHLIGHT_ENABLED" to TTS_HIGHLIGHT_ENABLED.value,
+        "TTS_HIGHLIGHT_COLOR" to TTS_HIGHLIGHT_COLOR.value,
+        "READER_PAGE_PREFETCH_COUNT" to READER_PAGE_PREFETCH_COUNT.value,
+        "MANGA_READER_READING_MODE" to MANGA_READER_READING_MODE.value,
+        "MANGA_READER_TRANSITIONS_PAGER" to MANGA_READER_TRANSITIONS_PAGER.value,
+        "MANGA_READER_TRANSITIONS_WEBTOON" to MANGA_READER_TRANSITIONS_WEBTOON.value,
+        "MANGA_READER_SHOW_PAGE_NUMBER" to MANGA_READER_SHOW_PAGE_NUMBER.value,
+        "MANGA_READER_KEEP_SCREEN_ON" to MANGA_READER_KEEP_SCREEN_ON.value,
+        "MANGA_READER_FULLSCREEN" to MANGA_READER_FULLSCREEN.value,
+        "MANGA_READER_WEBTOON_SIDE_PADDING" to MANGA_READER_WEBTOON_SIDE_PADDING.value,
+        "MANGA_READER_ZOOM_START" to MANGA_READER_ZOOM_START.value,
+        "MANGA_READER_NAV_MODE_PAGER" to MANGA_READER_NAV_MODE_PAGER.value,
+        "MANGA_READER_NAV_MODE_WEBTOON" to MANGA_READER_NAV_MODE_WEBTOON.value,
+        "MANGA_READER_TAPPING_INVERTED" to MANGA_READER_TAPPING_INVERTED.value,
+        "MANGA_READER_DOWNLOAD_ON_OPEN" to MANGA_READER_DOWNLOAD_ON_OPEN.value,
+        "MANGA_READER_AUTOSCROLL_ENABLED" to MANGA_READER_AUTOSCROLL_ENABLED.value,
+        "MANGA_READER_AUTOSCROLL_SPEED" to MANGA_READER_AUTOSCROLL_SPEED.value,
+        "READER_AUTOSCROLL_ENABLED" to READER_AUTOSCROLL_ENABLED.value,
+        "READER_AUTOSCROLL_SPEED" to READER_AUTOSCROLL_SPEED.value,
+        "MANGA_READER_COLOR_FILTER" to MANGA_READER_COLOR_FILTER.value,
+        "MANGA_READER_CUSTOM_BRIGHTNESS" to MANGA_READER_CUSTOM_BRIGHTNESS.value,
+        "MANGA_READER_CUSTOM_BRIGHTNESS_VALUE" to MANGA_READER_CUSTOM_BRIGHTNESS_VALUE.value,
+        "MANGA_READER_COLOR_FILTER_VALUE" to MANGA_READER_COLOR_FILTER_VALUE.value,
+        "MANGA_READER_COLOR_FILTER_MODE" to MANGA_READER_COLOR_FILTER_MODE.value,
+        "MANGA_READER_GRAYSCALE" to MANGA_READER_GRAYSCALE.value,
+        "MANGA_READER_INVERTED_COLORS" to MANGA_READER_INVERTED_COLORS.value,
+        "MANUAL_HIGHLIGHT_ENABLED" to MANUAL_HIGHLIGHT_ENABLED.value,
+        "MANUAL_HIGHLIGHT_POS_X" to MANUAL_HIGHLIGHT_POS_X.value,
+        "MANUAL_HIGHLIGHT_POS_Y" to MANUAL_HIGHLIGHT_POS_Y.value,
+        "CHAPTERS_SORT_ASCENDING" to CHAPTERS_SORT_ASCENDING.value.name,
+        "SOURCES_LANGUAGES" to org.json.JSONArray(SOURCES_LANGUAGES_ISO639_1.value.sorted()),
+        "EXTENSIONS_LANGUAGES_FILTER" to org.json.JSONArray(EXTENSIONS_LANGUAGES_FILTER.value.sorted()),
+        "EXTENSIONS_REPOSITORY_URL" to EXTENSIONS_REPOSITORY_URL.value,
+        "FINDER_SOURCES_PINNED" to org.json.JSONArray(FINDER_SOURCES_PINNED.value.sorted()),
+        "GLOBAL_SEARCH_CONTENT_TYPE" to GLOBAL_SEARCH_CONTENT_TYPE.value,
+        "LIBRARY_FILTER_READ" to LIBRARY_FILTER_READ.value.name,
+        "LIBRARY_SORT_CONFIG" to Json.encodeToString(LIBRARY_SORT_CONFIG.value),
+        "BOOKS_LIST_LAYOUT_MODE" to BOOKS_LIST_LAYOUT_MODE.value.name,
+        "BOOKS_GRID_COLUMNS" to BOOKS_GRID_COLUMNS.value,
+        "LIBRARY_SOURCE_STRIP_POSITION" to LIBRARY_SOURCE_STRIP_POSITION.value.name,
+        "SOURCE_SORT_ORDER" to SOURCE_SORT_ORDER.value.name,
+        "TRANSLATION_PLUGIN_HIDE_LIBRARY" to encodeEnabledMap(TRANSLATION_PLUGIN_HIDE_LIBRARY.value),
+        "TRANSLATION_PLUGIN_HIDE_HISTORY" to encodeEnabledMap(TRANSLATION_PLUGIN_HIDE_HISTORY.value),
+        "TRANSLATION_PLUGIN_HIDE_CATALOG" to encodeEnabledMap(TRANSLATION_PLUGIN_HIDE_CATALOG.value),
+        "TRANSLATION_PLUGIN_HIDE_SEARCH" to encodeEnabledMap(TRANSLATION_PLUGIN_HIDE_SEARCH.value),
+        "GLOBAL_APP_UPDATER_CHECKER_ENABLED" to GLOBAL_APP_UPDATER_CHECKER_ENABLED.value,
+        "GLOBAL_APP_AUTOMATIC_LIBRARY_UPDATES_ENABLED" to GLOBAL_APP_AUTOMATIC_LIBRARY_UPDATES_ENABLED.value,
+        "GLOBAL_APP_AUTOMATIC_LIBRARY_UPDATES_INTERVAL_HOURS" to GLOBAL_APP_AUTOMATIC_LIBRARY_UPDATES_INTERVAL_HOURS.value,
+        "TRANSLATION_PREFER_ONLINE" to TRANSLATION_PREFER_ONLINE.value,
+        "TRANSLATION_PROVIDER" to TRANSLATION_PROVIDER.value,
+        "TRANSLATION_PROMPT_USE_ENGLISH_LOCALE" to TRANSLATION_PROMPT_USE_ENGLISH_LOCALE.value,
+        "TRANSLATION_PARALLEL_ENABLED" to TRANSLATION_PARALLEL_ENABLED.value,
+        "TRANSLATION_PARALLEL_ORDER" to TRANSLATION_PARALLEL_ORDER.value,
+        "TRANSLATION_BATCH_SIZE" to TRANSLATION_BATCH_SIZE.value,
+        "TRANSLATION_MAX_OUTPUT_TOKENS" to TRANSLATION_MAX_OUTPUT_TOKENS.value,
+        "MASS_ADD_DELAY_MS" to MASS_ADD_DELAY_MS.value.toString(),
+        "DOWNLOAD_DELAY_MS" to DOWNLOAD_DELAY_MS.value.toString(),
+        "SCRAPER_USER_AGENT" to SCRAPER_USER_AGENT.value,
+        "CLOUDFLARE_BYPASS_ENABLED" to CLOUDFLARE_BYPASS_ENABLED.value,
+        "CLOUDFLARE_CHALLENGE_TIMEOUT_SECONDS" to CLOUDFLARE_CHALLENGE_TIMEOUT_SECONDS.value,
+        "WTR_LAB_LANGUAGE" to WTR_LAB_LANGUAGE.value,
+        "WTR_LAB_MODE" to WTR_LAB_MODE.value,
+        "LIBRARY_SELECTED_CATEGORIES" to org.json.JSONArray(LIBRARY_SELECTED_CATEGORIES.value.sorted()),
+        "LIBRARY_SELECTED_GENRES" to org.json.JSONArray(LIBRARY_SELECTED_GENRES.value.sorted()),
+        "LIBRARY_SELECTED_SOURCES" to org.json.JSONArray(LIBRARY_SELECTED_SOURCES.value.sorted()),
+        "VIDEO_VARIANT_BOOK_QUALITY_MAP" to Json.encodeToString(VIDEO_VARIANT_BOOK_QUALITY_MAP.value),
+        "VIDEO_SEEK_STEP_MS" to VIDEO_SEEK_STEP_MS.value,
+        "VIDEO_GESTURE_DRAG_THRESHOLD" to VIDEO_GESTURE_DRAG_THRESHOLD.value,
+        "VIDEO_GESTURE_SWAPPED_SIDES" to VIDEO_GESTURE_SWAPPED_SIDES.value,
+        "VIDEO_GESTURE_DOUBLE_TAP" to VIDEO_GESTURE_DOUBLE_TAP.value,
+        "VIDEO_GESTURE_VERTICAL_SWIPE" to VIDEO_GESTURE_VERTICAL_SWIPE.value,
+        "VIDEO_GESTURE_LONG_PRESS_SPEED" to VIDEO_GESTURE_LONG_PRESS_SPEED.value,
+        "VIDEO_CONTROLLER_AUTO_HIDE_MS" to VIDEO_CONTROLLER_AUTO_HIDE_MS.value,
+        "BACKUP_AUTO_MAX_COUNT" to BACKUP_AUTO_MAX_COUNT.value,
+        "BACKUP_AUTO_INTERVAL_MINUTES" to BACKUP_AUTO_INTERVAL_MINUTES.value.toString(),
+        "BACKUP_AUTO_INCLUDE_IMAGES" to BACKUP_AUTO_INCLUDE_IMAGES.value,
+        "BACKUP_AUTO_INCLUDE_SETTINGS" to BACKUP_AUTO_INCLUDE_SETTINGS.value,
+        "BACKUP_AUTO_INCLUDE_PLUGINS" to BACKUP_AUTO_INCLUDE_PLUGINS.value,
+        "READER_SAVED_APPEARANCES" to (preferences.getString("READER_SAVED_APPEARANCES", "[]") ?: "[]")
+    )
+
+    fun exportPortableSettings(): org.json.JSONObject = org.json.JSONObject().apply {
+        portableSettingsValues().forEach { (key, value) -> put(key, value) }
+    }
+
+    fun restorePortableSettings(json: org.json.JSONObject) {
+        val editor = preferences.edit()
+        for ((key, template) in portableSettingsValues()) {
+            if (!json.has(key)) continue
+            val value = json.opt(key)
+            when (template) {
+                is Boolean -> if (value is Boolean) editor.putBoolean(key, value)
+                is Int -> if (value is Number && value.toDouble().isFinite() &&
+                    value.toDouble() == value.toInt().toDouble()) editor.putInt(key, value.toInt())
+                is Float -> if (value is Number && value.toFloat().isFinite()) editor.putFloat(key, value.toFloat())
+                is String -> if (value is String) {
+                    // Imported asset names may not escape their private storage directories.
+                    if (key == "READER_FONT_FAMILY" || key == "READER_BACKGROUND_IMAGE") {
+                        if (!AppearanceBackupAssets.validReference(value)) continue
+                    }
+                    if (key == "READER_SAVED_APPEARANCES") {
+                        val presets = runCatching { org.json.JSONArray(value) }.getOrNull() ?: continue
+                        if ((0 until presets.length()).any { i ->
+                            val values = presets.optJSONObject(i)?.optJSONObject("values")
+                            values == null || !AppearanceBackupAssets.validReference(values.optString("READER_FONT_FAMILY")) ||
+                                !AppearanceBackupAssets.validReference(values.optString("READER_BACKGROUND_IMAGE"))
+                        }) continue
+                    }
+                    editor.putString(key, value)
+                }
+                is org.json.JSONArray -> if (value is org.json.JSONArray &&
+                    (0 until value.length()).all { value.opt(it) is String }) {
+                    editor.putStringSet(key, (0 until value.length()).map { value.getString(it) }.toSet())
+                }
+            }
+        }
+        check(editor.commit()) { "Could not restore portable settings" }
+    }
+
     abstract inner class Preference<T>(val name: String) {
         abstract var value: T
         fun flow() = toFlow(name) { value }.flowOn(Dispatchers.IO)

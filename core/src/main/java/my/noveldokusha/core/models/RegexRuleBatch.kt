@@ -25,6 +25,21 @@ object RegexRuleBatch {
         return rules
     }
 
+    fun grouped(rules: List<RegexRule>, id: String, name: String): List<RegexRule> {
+        require(id.isNotBlank())
+        return rules.map { it.copy(batchId = id, batchName = name) }
+    }
+
+    fun setGroupEnabled(rules: List<RegexRule>, id: String, enabled: Boolean): List<RegexRule> {
+        require(id.isNotBlank())
+        return rules.map { if (it.groupId == id) it.copy(isEnabled = enabled) else it }
+    }
+
+    fun deleteGroup(rules: List<RegexRule>, id: String): List<RegexRule> {
+        require(id.isNotBlank())
+        return rules.filterNot { it.groupId == id }
+    }
+
     fun merge(existing: List<RegexRule>, imported: List<RegexRule>): List<RegexRule> {
         val valid = validate(imported)
         val seen = existing.mapTo(mutableSetOf()) { it.pattern }

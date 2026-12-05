@@ -673,7 +673,7 @@
     <string name="no_books_in_library">Kütüphanede kitap yok</string>
     <string name="clear_all_history">Tüm geçmişi temizle</string>
     <string name="display_options_title">Görüntüle</string>
-    <string name="save_settings">Ayarları kaydet</string>
+    <string name="save_settings">Ayarları, görünüşü, fontları ve arka planları kaydet</string>
     <string name="save_plugins">Eklentileri kaydet</string>
     <string name="copying_plugins">Eklentiler kopyalanıyor…</string>
     <string name="auto_backup_include_settings">Ayarları dahil et</string>
@@ -903,4 +903,10 @@
     <string name="regex_color_hint">&#35;RRGGBB</string>
     <string name="regex_color_clear">Temizle</string>
     <string name="regex_batch_close">Kapat</string>
+    <string name="regex_group_pinyin">Türkçe Çince telaffuz</string>
+    <string name="regex_group_default">İçe aktarılan kurallar</string>
+    <string name="regex_group_count">%d kural</string>
+    <string name="regex_group_delete">Kural paketi silinsin mi?</string>
+    <string name="regex_group_delete_help">Bu paketteki tüm kurallar silinecek.</string>
+    <string name="regex_group_name">Paket adı (isteğe bağlı)</string>
 </resources>

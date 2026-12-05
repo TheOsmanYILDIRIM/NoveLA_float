@@ -9,9 +9,16 @@ data class RegexRule(
     val isEnabled: Boolean = true,
     val description: String = "",
     val wholeWordsOnly: Boolean = false,
-    val foregroundColor: String = ""
+    val foregroundColor: String = "",
+    val batchId: String = "",
+    val batchName: String = ""
 ) {
     val isColorRule: Boolean get() = foregroundColor.isNotEmpty()
+    // Preserve old installed Pinyin rules without changing their patterns or order.
+    val groupId: String get() = batchId.ifBlank {
+        if (description.startsWith("[TR-PINYIN v1] ")) "pinyin-tr-v1" else ""
+    }
+    val groupName: String get() = if (groupId == "pinyin-tr-v1") "Turkish Pinyin" else batchName
     /**
      * Pattern actually used for matching.
      *

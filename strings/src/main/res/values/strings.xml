@@ -596,7 +596,7 @@
     <string name="restoring_settings">Restoring settings…</string>
     <string name="plugins_restored">Plugins restored (%1$d)</string>
     <string name="settings_restored">Settings restored</string>
-    <string name="save_settings">Save settings</string>
+    <string name="save_settings">Save settings, appearance, fonts and backgrounds</string>
     <string name="save_plugins">Save plugins</string>
     <string name="copying_plugins">Copying plugins…</string>
     <string name="backup_saving_settings">Saving settings…</string>
@@ -930,4 +930,10 @@
     <string name="regex_color_hint">#RRGGBB</string>
     <string name="regex_color_clear">Clear</string>
     <string name="regex_batch_close">Close</string>
+    <string name="regex_group_pinyin">Turkish Pinyin</string>
+    <string name="regex_group_default">Imported rules</string>
+    <string name="regex_group_count">%d rules</string>
+    <string name="regex_group_delete">Delete rule group?</string>
+    <string name="regex_group_delete_help">All rules in this group will be removed.</string>
+    <string name="regex_group_name">Group name (optional)</string>
 </resources>

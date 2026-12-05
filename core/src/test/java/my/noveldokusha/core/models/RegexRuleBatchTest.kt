@@ -25,6 +25,21 @@ class RegexRuleBatchTest {
         assertEquals(color, json.decodeFromString<RegexRule>(json.encodeToString(RegexRule.serializer(), color)))
     }
 
+    @Test fun groupsKeepOrderAndLegacyPinyinRules() {
+        val original = RegexRule("Xiao", "Şyao", description = "[TR-PINYIN v1] Xiao")
+        val group = RegexRuleBatch.grouped(listOf(RegexRule("a", "b"), RegexRule("b", "c")), "pack", "My pack")
+        val independent = RegexRule("other", "unchanged")
+        val all = listOf(original, independent) + group
+        assertEquals("pinyin-tr-v1", original.groupId)
+        assertEquals(listOf("Xiao", "other", "a", "b"), all.map { it.pattern })
+        val disabled = RegexRuleBatch.setGroupEnabled(all, "pack", false)
+        assertTrue(disabled[0].isEnabled)
+        assertFalse(disabled[2].isEnabled)
+        assertEquals(listOf(original, independent), RegexRuleBatch.deleteGroup(disabled, "pack"))
+        val json = kotlinx.serialization.json.Json
+        assertEquals(group.first(), json.decodeFromString<RegexRule>(json.encodeToString(RegexRule.serializer(), group.first())))
+    }
+
     @Test fun rejectsMalformedBatch() {
         listOf("Pattern: [\nReplacement: x", "Pattern: missing", "Replacement: orphan",
             """[{"pattern":"a","foregroundColor":"invalid"}]""").forEach {
