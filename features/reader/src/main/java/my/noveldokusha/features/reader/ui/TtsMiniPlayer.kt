@@ -456,6 +456,15 @@ private fun FloatingTtsMiniPlayer(
                         },
                     )
 
+                    if (state.isThereActiveItem.value || state.isPlaying.value) {
+                        androidx.compose.material3.TextButton(
+                            onClick = state.endSession,
+                            modifier = Modifier.align(Alignment.End),
+                        ) {
+                            Text(stringResource(R.string.reader_end_tts))
+                        }
+                    }
+
                     if (onOpacityChange != null && showOpacitySlider) {
                         Spacer(modifier = Modifier.height(2.dp))
                         Column(

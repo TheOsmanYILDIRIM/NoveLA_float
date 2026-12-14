@@ -1,6 +1,6 @@
 package my.noveldokusha.features.reader
 
-/** Positive = forward. A small neutral zone keeps a steady reading pace. */
+/** Positive displacement accelerates forward; negative slows and eventually reverses. */
 internal fun analogScrollSpeed(displacementDp: Float): Float {
     val d = displacementDp.coerceIn(-120f, 120f)
     return if (d >= 0f) (42f + d * 2.65f).coerceAtMost(360f)

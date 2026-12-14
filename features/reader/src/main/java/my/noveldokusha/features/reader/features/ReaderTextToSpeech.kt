@@ -587,6 +587,7 @@ internal class ReaderTextToSpeech(
         chapterIndex: Int,
         chapterItemPosition: Int,
     ) = withContext(Dispatchers.Main.immediate) {
+        if (!state.isPlaying.value) return@withContext
         Timber.d("TTS-JUMP readChapterStartingFromChapterItemPosition: ($chapterIndex,$chapterItemPosition)")
         val itemIndex = indexOfReaderItem(
             list = items,
@@ -609,6 +610,7 @@ internal class ReaderTextToSpeech(
         itemIndex: Int,
         chapterIndex: Int,
     ) = withContext(Dispatchers.Main.immediate) {
+        if (!state.isPlaying.value) return@withContext
         val nextItems = getChapterNextItems(
             itemIndex = itemIndex,
             chapterIndex = chapterIndex,

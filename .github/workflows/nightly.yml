@@ -53,7 +53,7 @@ jobs:
         run: sed -i '/org\.gradle\.java\.home/d' gradle.properties
 
       - name: Test regex import and reader replacement
-        run: ./gradlew :core:testDebugUnitTest --tests 'my.noveldokusha.core.models.RegexRuleBatchTest' --tests 'my.noveldokusha.core.appPreferences.PortableSettingsBackupTest' :features:reader:testDebugUnitTest --tests 'my.noveldokusha.features.reader.tools.ApplyUserRegexRulesTest' -PlocalPropertiesFilePath=custom.properties
+        run: ./gradlew :core:testDebugUnitTest --tests 'my.noveldokusha.core.models.RegexRuleBatchTest' --tests 'my.noveldokusha.core.appPreferences.PortableSettingsBackupTest' :features:reader:testDebugUnitTest --tests 'my.noveldokusha.features.reader.tools.ApplyUserRegexRulesTest' --tests 'my.noveldokusha.features.reader.AnalogScrollSpeedTest' -PlocalPropertiesFilePath=custom.properties
 
       - name: Build release APK
         run: |

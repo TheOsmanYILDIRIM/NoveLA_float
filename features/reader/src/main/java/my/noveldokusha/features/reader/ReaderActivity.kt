@@ -900,19 +900,6 @@ class ReaderActivity : BaseActivity() {
                 }
             })
 
-        // Тач по списку — пауза автопрокрутки (пользователь читает/листает сам).
-        // actionMasked отделяет ACTION_POINTER_UP: пока второй палец ещё держится,
-        // скролл остаётся на паузе. false — событие не перехватываем.
-        viewBind.listView.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> autoScrollPaused = true
-                MotionEvent.ACTION_UP,
-                MotionEvent.ACTION_CANCEL,
-                -> autoScrollPaused = false
-            }
-            false
-        }
-
         // Движок автопрокрутки: старт/стоп по префу. Guard autoScrollJob == null
         // защищает от двойного запуска (например, после recreate Activity).
         lifecycleScope.launch {
@@ -1302,12 +1289,17 @@ class ReaderActivity : BaseActivity() {
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (!novelReaderInitialized) return super.dispatchTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> autoScrollPaused = true
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> autoScrollPaused = false
+        }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             val list = viewBind.listView
-            val bounds = Rect()
+            val location = IntArray(2)
+            list.getLocationOnScreen(location)
+            val bounds = Rect(location[0], location[1], location[0] + list.width, location[1] + list.height)
             val density = resources.displayMetrics.density
-            val inside = list.getGlobalVisibleRect(bounds) &&
-                bounds.contains(event.rawX.toInt(), event.rawY.toInt())
+            val inside = list.isShown && bounds.contains(event.rawX.toInt(), event.rawY.toInt())
             val edgeDistance = minOf(event.rawX - bounds.left, bounds.right - event.rawX) / density
             // Leave the very outer system-back gesture area untouched.
             if (appPreferences.READER_ANALOG_SCROLL_ENABLED.value &&
@@ -1396,9 +1388,7 @@ class ReaderActivity : BaseActivity() {
         super.onResume()
 
         // Возобновляем автопрокрутку после возврата на экран, если она включена.
-        if (appPreferences.READER_AUTOSCROLL_ENABLED.value) {
-            autoScrollPaused = false
-        }
+        autoScrollPaused = false
 
         NarratorMediaControlsService.maybeAutoResume()
 
