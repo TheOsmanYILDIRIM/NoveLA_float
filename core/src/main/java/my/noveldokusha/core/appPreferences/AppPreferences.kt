@@ -589,6 +589,10 @@ class AppPreferences @Inject constructor(
     }
 
     /** Плавный непрерывный автопрокрутки текстовой читалки (новелл) со скоростью READER_AUTOSCROLL_SPEED. */
+    val READER_ANALOG_SCROLL_ENABLED = object : Preference<Boolean>("READER_ANALOG_SCROLL_ENABLED") {
+        override var value by SharedPreference_Boolean(name, preferences, false)
+    }
+
     val READER_AUTOSCROLL_ENABLED = object : Preference<Boolean>("READER_AUTOSCROLL_ENABLED") {
         override var value by SharedPreference_Boolean(name, preferences, false)
     }

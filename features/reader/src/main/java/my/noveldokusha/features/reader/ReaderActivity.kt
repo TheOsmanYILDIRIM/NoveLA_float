@@ -183,6 +183,13 @@ class ReaderActivity : BaseActivity() {
     private var autoScrollJob: Job? = null
     // Пауза по касанию/жизненному циклу: любой тач по списку останавливает скролл.
     private var autoScrollPaused = false
+    private var analogGesture = false
+    private var analogPointer = -1
+    private var analogStartY = 0f
+    private var analogY = 0f
+    private var analogHeld = false
+    private var analogCancelled = false
+    private var analogJob: Job? = null
 
     // Double-tap detection for showing/hiding reader info
     private var lastTapTime = 0L
@@ -911,7 +918,6 @@ class ReaderActivity : BaseActivity() {
         lifecycleScope.launch {
             appPreferences.READER_AUTOSCROLL_ENABLED.flow().collect { enabled ->
                 if (enabled) {
-                    autoScrollPaused = false
                     if (autoScrollJob == null) {
                         autoScrollJob = lifecycleScope.launch { runAutoScroll() }
                     }
@@ -1257,41 +1263,121 @@ class ReaderActivity : BaseActivity() {
         viewModel.updateInfoViewTo(itemIndex, userHasScrolled = userHasScrolled)
     }
 
-    /** Цикл автопрокрутки: тик каждые 16 мс, мгновенный скролл на накопленные пиксели. */
+    private fun readingScrollAllowed(): Boolean =
+        lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+            !viewModel.readerSpeaker.state.isPlaying.value &&
+            viewBind.listView.height > 0
+
+    private fun scrollReaderBy(pixels: Int, manual: Boolean) {
+        if (pixels == 0 || !readingScrollAllowed()) return
+        if (manual) userHasScrolled = true
+        viewBind.listView.scrollListBy(pixels)
+        if (manual) updateReadingState()
+        if (pixels > 0 && !viewBind.listView.canScrollVertically(1)) {
+            viewModel.chaptersLoader.tryLoadNext()
+        }
+    }
+
     private suspend fun CoroutineScope.runAutoScroll() {
         val density = resources.displayMetrics.density
-        var totalPixels = 0f
+        var remainder = 0f
+        var last = SystemClock.elapsedRealtime()
         while (isActive) {
-            // Пауза при озвучке: TTS говорит (isSpeaking) или пользователь поставил
-            // TTS на паузу (userPaused). Возобновление — только после полной остановки
-            // TTS (floating player → requestTtsStop → stop(), userPaused=false).
-            // Ни автопрокрутка, ни TTS-follow не ставят userHasScrolled=true: флаг
-            // выставляется только по SCROLL_STATE_TOUCH_SCROLL, а FLING от программного
-            // smooth-scroll мы больше не ловим. Поэтому авто-стоп TTS в updateInfoViewTo
-            // (userHasScrolled && isActive && !isSpeaking && chapterIndex >= ttsCurrent+1
-            // → stop()) не срабатывает на границе глав — приостановленная сессия TTS
-            // переживает автопрокрутку.
-            val ttsPaused = viewModel.readerSpeaker.isSpeaking.value || ReaderTextToSpeech.userPaused
-            if (!autoScrollPaused && !ttsPaused && viewBind.listView.height > 0) {
-                // Читаем скорость каждый тик — смена в настройках применяется на лету.
-                val speedPx = appPreferences.READER_AUTOSCROLL_SPEED.value * density
-                val (pixels, newTotal) = accumulatedPixels(speedPx, FRAME_DELTA_MS, totalPixels)
-                totalPixels = newTotal
-                if (pixels != 0) viewBind.listView.scrollListBy(pixels)
-                // Граница главы: скроллить дальше некуда — догружаем следующую главу,
-                // чтобы автопрокрутка могла продолжиться. tryLoadNext @Synchronized
-                // с внутренним queue-guard — безопасен при вызове на каждый тик.
-                if (!viewBind.listView.canScrollVertically(1)) {
-                    viewModel.chaptersLoader.tryLoadNext()
+            delay(FRAME_DELTA_MS)
+            val now = SystemClock.elapsedRealtime()
+            val elapsed = (now - last).coerceIn(0L, 50L)
+            last = now
+            if (autoScrollPaused || analogGesture || !readingScrollAllowed() ||
+                appPreferences.READER_ANALOG_SCROLL_ENABLED.value ||
+                viewModel.state.showReaderInfo.value) {
+                remainder = 0f
+                continue
+            }
+            val speed = appPreferences.READER_AUTOSCROLL_SPEED.value * density
+            val (pixels, total) = accumulatedPixels(speed, elapsed, remainder)
+            remainder = total - pixels
+            scrollReaderBy(pixels, manual = false)
+        }
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (!novelReaderInitialized) return super.dispatchTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            val list = viewBind.listView
+            val bounds = Rect()
+            val density = resources.displayMetrics.density
+            val inside = list.getGlobalVisibleRect(bounds) &&
+                bounds.contains(event.rawX.toInt(), event.rawY.toInt())
+            val edgeDistance = minOf(event.rawX - bounds.left, bounds.right - event.rawX) / density
+            // Leave the very outer system-back gesture area untouched.
+            if (appPreferences.READER_ANALOG_SCROLL_ENABLED.value &&
+                !viewModel.state.showReaderInfo.value &&
+                !appPreferences.READER_SELECTABLE_TEXT.value &&
+                readingScrollAllowed() && inside && edgeDistance in 24f..64f) {
+                analogGesture = true
+                analogPointer = event.getPointerId(0)
+                analogStartY = event.y
+                analogY = event.y
+                analogHeld = false
+                analogCancelled = false
+                analogJob?.cancel()
+                analogJob = lifecycleScope.launch {
+                    delay(250L)
+                    if (!analogGesture || analogCancelled) return@launch
+                    analogHeld = true
+                    var remainder = 0f
+                    var last = SystemClock.elapsedRealtime()
+                    while (isActive && analogGesture && !analogCancelled &&
+                        appPreferences.READER_ANALOG_SCROLL_ENABLED.value && readingScrollAllowed()) {
+                        delay(FRAME_DELTA_MS)
+                        val now = SystemClock.elapsedRealtime()
+                        val elapsed = (now - last).coerceIn(0L, 50L)
+                        last = now
+                        val speed = analogScrollSpeed((analogStartY - analogY) / density) * density
+                        val (pixels, total) = accumulatedPixels(speed, elapsed, remainder)
+                        remainder = total - pixels
+                        scrollReaderBy(pixels, manual = true)
+                    }
+                }
+                return true
+            }
+        }
+        if (!analogGesture) return super.dispatchTouchEvent(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_MOVE -> {
+                val index = event.findPointerIndex(analogPointer)
+                if (index >= 0) analogY = event.getY(index)
+            }
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
+                analogCancelled = true
+                analogJob?.cancel()
+            }
+            MotionEvent.ACTION_UP -> {
+                val tap = !analogHeld && !analogCancelled &&
+                    kotlin.math.abs(event.y - analogStartY) < 12f * resources.displayMetrics.density
+                cancelAnalogGesture()
+                if (tap) {
+                    val linePx = appPreferences.READER_FONT_SIZE.value *
+                        appPreferences.READER_LINE_HEIGHT.value * resources.displayMetrics.scaledDensity
+                    scrollReaderBy((linePx * 3f).toInt().coerceAtLeast(1), manual = true)
                 }
             }
-            delay(FRAME_DELTA_MS)
+            MotionEvent.ACTION_CANCEL -> cancelAnalogGesture()
         }
+        return true
+    }
+
+    private fun cancelAnalogGesture() {
+        analogJob?.cancel()
+        analogJob = null
+        analogGesture = false
+        analogPointer = -1
     }
 
     override fun onPause() {
         // Автопрокрутка не должна двигать список, пока Activity не на экране.
         autoScrollPaused = true
+        cancelAnalogGesture()
         updateCurrentReadingPosSavingState(
             firstVisibleItemIndex = viewAdapter.listView.fromPositionToIndex(
                 viewBind.listView.firstVisiblePosition

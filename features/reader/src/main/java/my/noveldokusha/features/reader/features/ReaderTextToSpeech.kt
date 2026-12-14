@@ -72,6 +72,7 @@ internal data class TextToSpeechSettingData(
     val setSleepTimer: (Int) -> Unit = {},
     val musicDuckingEnabled: State<Boolean> = mutableStateOf(false),
     val setMusicDuckingEnabled: (Boolean) -> Unit = {},
+    val endSession: () -> Unit = {},
 )
 
 internal data class TextSynthesis(
@@ -107,6 +108,7 @@ internal class ReaderTextToSpeech(
     private val onSpeakerPaused: (ReaderItem.Position) -> Unit = {},
     private val getParallelEnabled: () -> Boolean,
     private val getParallelOrder: () -> String,
+    private val onEndSession: () -> Unit = {},
 ) {
     companion object {
         @Volatile
@@ -362,6 +364,7 @@ internal class ReaderTextToSpeech(
         setSleepTimer = ::setSleepTimer,
         musicDuckingEnabled = musicDucking,
         setMusicDuckingEnabled = ::setMusicDuckingEnabled,
+        endSession = onEndSession,
     )
 
     val isActive = derivedStateOf { state.isThereActiveItem.value || state.isPlaying.value }
@@ -473,6 +476,8 @@ internal class ReaderTextToSpeech(
         lifecycleLock.lock()
         try {
             Timber.d("start()")
+            userPaused = false
+            pausedBySystem = false
             switchVoiceForMode()
             state.isPlaying.value = true
             acquireMusicFocus()
@@ -509,6 +514,20 @@ internal class ReaderTextToSpeech(
                         }
                     }
             }
+        } finally {
+            lifecycleLock.unlock()
+        }
+    }
+
+    fun endSession() {
+        lifecycleLock.lock()
+        try {
+            userPaused = false
+            pausedBySystem = false
+            isSystemPauseTrigger = false
+            setSleepTimer(0)
+            stop()
+            clearActiveItemState()
         } finally {
             lifecycleLock.unlock()
         }

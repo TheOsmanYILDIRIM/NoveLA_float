@@ -201,6 +201,7 @@ internal class ReaderSession(
                     }
                 }
             },
+            onEndSession = ::requestTtsStop,
             onSpeakerPaused = { itemPos ->
                 // При паузе позиция TTS становится источником зеркала currentChapter,
                 // чтобы view-записи (onPause/W-obs) не начинались с устаревшей главы:
@@ -434,8 +435,10 @@ internal class ReaderSession(
     }
 
     fun requestTtsStop() {
-        runCatching { readerTextToSpeech.stop() }
-        runCatching { FloatingTtsService.stop(context) }
+        readerTextToSpeech.endSession()
+        appPreferences.FLOATING_TTS_ENABLED.value = false
+        FloatingTtsService.stop(context)
+        NarratorMediaControlsService.stop(context)
     }
 
     fun reloadReader(chapterLastState: ChapterState) {

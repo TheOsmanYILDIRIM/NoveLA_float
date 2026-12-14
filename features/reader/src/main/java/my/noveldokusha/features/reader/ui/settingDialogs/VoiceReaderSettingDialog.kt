@@ -447,6 +447,11 @@ internal fun VoiceReaderSettingDialog(
                         )
                     }
                 }
+                if (state.isThereActiveItem.value || state.isPlaying.value) {
+                    androidx.compose.material3.TextButton(onClick = state.endSession) {
+                        Text(stringResource(R.string.reader_end_tts))
+                    }
+                }
             }
         }
     }

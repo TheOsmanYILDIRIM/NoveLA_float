@@ -909,4 +909,7 @@
     <string name="regex_group_delete">Kural paketi silinsin mi?</string>
     <string name="regex_group_delete_help">Bu paketteki tüm kurallar silinecek.</string>
     <string name="regex_group_name">Paket adı (isteğe bağlı)</string>
+    <string name="reader_analog_scroll_on">Analog kaydırma: açık</string>
+    <string name="reader_analog_scroll_off">Analog kaydırma: kapalı</string>
+    <string name="reader_end_tts">TTS oturumunu sonlandır</string>
 </resources>

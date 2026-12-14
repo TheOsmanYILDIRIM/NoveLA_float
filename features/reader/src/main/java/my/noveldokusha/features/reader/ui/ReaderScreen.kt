@@ -253,6 +253,8 @@ internal fun ReaderScreen(
                         // и видимость панели скорости живут на одном префе.
                         val autoscrollOn by appPreferences.READER_AUTOSCROLL_ENABLED.flow()
                             .collectAsState(initial = appPreferences.READER_AUTOSCROLL_ENABLED.value)
+                        val analogOn by appPreferences.READER_ANALOG_SCROLL_ENABLED.flow()
+                            .collectAsState(initial = appPreferences.READER_ANALOG_SCROLL_ENABLED.value)
                         val speed by appPreferences.READER_AUTOSCROLL_SPEED.flow()
                             .collectAsState(initial = appPreferences.READER_AUTOSCROLL_SPEED.value)
 
@@ -305,6 +307,7 @@ internal fun ReaderScreen(
                                 // скорости под тулбаром появляется/исчезает сама.
                                 IconButton(
                                     onClick = {
+                                        if (!autoscrollOn) appPreferences.READER_ANALOG_SCROLL_ENABLED.value = false
                                         appPreferences.READER_AUTOSCROLL_ENABLED.value = !autoscrollOn
                                     },
                                     modifier = Modifier.size(36.dp),
@@ -319,6 +322,19 @@ internal fun ReaderScreen(
                             }
                         )
                         HorizontalDivider()
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            TextButton(onClick = {
+                                if (!analogOn) appPreferences.READER_AUTOSCROLL_ENABLED.value = false
+                                appPreferences.READER_ANALOG_SCROLL_ENABLED.value = !analogOn
+                            }) {
+                                Text(stringResource(if (analogOn) R.string.reader_analog_scroll_on else R.string.reader_analog_scroll_off))
+                            }
+                            if (state.settings.textToSpeech.isThereActiveItem.value || state.settings.textToSpeech.isPlaying.value) {
+                                TextButton(onClick = state.settings.textToSpeech.endSession) {
+                                    Text(stringResource(R.string.reader_end_tts))
+                                }
+                            }
+                        }
                         // Панель скорости автопрокрутки: видна ТОЛЬКО при включённой
                         // автопрокрутке — вкл/выкл кнопкой тулбара (filled/outlined).
                         if (autoscrollOn) {

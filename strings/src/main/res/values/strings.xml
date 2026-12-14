@@ -936,4 +936,7 @@
     <string name="regex_group_delete">Delete rule group?</string>
     <string name="regex_group_delete_help">All rules in this group will be removed.</string>
     <string name="regex_group_name">Group name (optional)</string>
+    <string name="reader_analog_scroll_on">Analog scroll: on</string>
+    <string name="reader_analog_scroll_off">Analog scroll: off</string>
+    <string name="reader_end_tts">End TTS session</string>
 </resources>
