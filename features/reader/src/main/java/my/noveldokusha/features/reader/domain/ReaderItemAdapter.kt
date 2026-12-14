@@ -50,6 +50,7 @@ import my.noveldokusha.reader.databinding.ActivityReaderListItemTitleBinding
 import my.noveldokusha.reader.databinding.ActivityReaderListItemTranslateAttributionBinding
 import my.noveldokusha.reader.databinding.ActivityReaderListItemTranslatingBinding
 import my.noveldokusha.text_to_speech.Utterance
+import my.noveldokusha.features.reader.stableReaderRowId
 
 internal class ReaderItemAdapter(
     private val ctx: Context,
@@ -130,18 +131,18 @@ internal class ReaderItemAdapter(
         if (position == 0) return Long.MIN_VALUE
         if (position == count - 1) return Long.MAX_VALUE
         val item = super.getItem(position - 1)!!
-        return when (item) {
-            is ReaderItem.Position -> (item.chapterIndex.toLong() shl 32) or (item.chapterItemPosition.toLong() and 0xFFFFFFFFL)
-            is ReaderItem.BookStart -> (item.chapterIndex.toLong() shl 32) or 1L
-            is ReaderItem.BookEnd -> (item.chapterIndex.toLong() shl 32) or 2L
-            is ReaderItem.Divider -> (item.chapterIndex.toLong() shl 32) or 3L
-            is ReaderItem.Progressbar -> (item.chapterIndex.toLong() shl 32) or 4L
-            is ReaderItem.Translating -> (item.chapterIndex.toLong() shl 32) or 5L
-            is ReaderItem.Error -> (item.chapterIndex.toLong() shl 32) or 6L
-            is ReaderItem.GoogleTranslateAttribution -> (item.chapterIndex.toLong() shl 32) or 7L
-            is ReaderItem.TranslateAttribution -> (item.chapterIndex.toLong() shl 32) or 8L
-            else -> item.chapterIndex.toLong()
-        }
+        return stableReaderRowId(item.chapterIndex, when (item) {
+            is ReaderItem.Position -> item.chapterItemPosition.toLong()
+            is ReaderItem.BookStart -> -1L
+            is ReaderItem.BookEnd -> -2L
+            is ReaderItem.Divider -> -3L
+            is ReaderItem.Progressbar -> -4L
+            is ReaderItem.Translating -> -5L
+            is ReaderItem.Error -> -6L
+            is ReaderItem.GoogleTranslateAttribution -> -7L
+            is ReaderItem.TranslateAttribution -> -8L
+            else -> -9L
+        })
     }
 
     override fun getViewTypeCount(): Int = 12
@@ -215,7 +216,9 @@ internal class ReaderItemAdapter(
             }
             // Do not leave an OUTER drop shadow when carving is enabled.
             if (currentTextShadow() && !inset) textView.setShadowLayer(1f, 1f, 1f, 0x66000000.toInt()) else textView.setShadowLayer(0f, 0f, 0f, 0)
-            textView.paint.isAntiAlias = currentTextSmooth()
+            val smooth = currentTextSmooth()
+            val flags = Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG
+            textView.paintFlags = if (smooth) textView.paintFlags or flags else textView.paintFlags and flags.inv()
             textView.justificationMode = if (currentTextJustify()) 1 else 0 // ponytail: TextView.TEXT_JUSTIFICATION_MODE_INTER_WORD/NONE unresolved on compileSdk37; literals are API26-safe
             textView.hyphenationFrequency = if (currentTextHyphenation()) Layout.HYPHENATION_FREQUENCY_FULL else Layout.HYPHENATION_FREQUENCY_NONE
             // ponytail: 0.5em first-line indent (Foliate default; setTextIndent doesn't exist in this SDK; LeadingMarginSpan.Standard = indent of first line only)
@@ -470,7 +473,7 @@ internal class ReaderItemAdapter(
 
     private fun TextView.updateTextSelectability() {
         val selectableText = currentTextSelectability()
-        setTextIsSelectable(selectableText)
+        if (isTextSelectable != selectableText) setTextIsSelectable(selectableText)
         if (selectableText) {
             // Добавляем пункт "Поиск в браузере" в меню выделения текста
             if (customSelectionActionModeCallback == null) {

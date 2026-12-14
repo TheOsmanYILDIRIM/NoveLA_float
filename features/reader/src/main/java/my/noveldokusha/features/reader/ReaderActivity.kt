@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import timber.log.Timber
+import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -57,6 +58,8 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlinx.coroutines.withContext
 import my.noveldokusha.core.appPreferences.AppPreferences
 import my.noveldokusha.coreui.BaseActivity
@@ -80,7 +83,6 @@ import my.noveldokusha.features.reader.domain.indexOfReaderItem
 import my.noveldokusha.features.reader.features.ReaderTextToSpeech
 import my.noveldokusha.features.reader.manga.MangaReaderActivity
 import my.noveldokusha.features.reader.video.VideoPlayerActivity
-import my.noveldokusha.features.reader.manga.viewer.webtoon.accumulatedPixels
 import my.noveldokusha.features.reader.manager.ReaderManager
 import my.noveldokusha.features.reader.services.NarratorMediaControlsService
 import my.noveldokusha.features.reader.tools.BackgroundImageLoader
@@ -190,6 +192,7 @@ class ReaderActivity : BaseActivity() {
     private var analogHeld = false
     private var analogCancelled = false
     private var analogJob: Job? = null
+    private var lastScrollBookkeepingMs = -100L
 
     // Double-tap detection for showing/hiding reader info
     private var lastTapTime = 0L
@@ -854,12 +857,7 @@ class ReaderActivity : BaseActivity() {
                     totalItemCount: Int
                 ) {
                     lastScrollEventTime = SystemClock.elapsedRealtime()
-                    updateCurrentReadingPosSavingState(
-                        firstVisibleItemIndex = viewAdapter.listView.fromPositionToIndex(
-                            viewBind.listView.firstVisiblePosition
-                        )
-                    )
-                    updateInfoView()
+                    updateScrollBookkeeping()
                     // Each cached text glyph mask is stable, but the sampled wallpaper
                     // depends on the row's CURRENT screen position during scrolling.
                     // Hardware display lists otherwise replay the previous frame's texture.
@@ -869,7 +867,9 @@ class ReaderActivity : BaseActivity() {
                     }
                     // Only trigger chapter loading when the user is actually scrolling,
                     // not during programmatic layout changes (e.g. after notifyDataSetChanged).
-                    if (listIsScrolling) {
+                    if (listIsScrolling || analogGesture) {
+                        // Boundary loading is guarded by the loader. Do not run a
+                        // second full reading-state update from the frame driver.
                         updateReadingState()
                     }
                 }
@@ -883,6 +883,7 @@ class ReaderActivity : BaseActivity() {
                     }
                     // When the user lifts their finger, check if we need to load more chapters
                     if (!listIsScrolling) {
+                        updateScrollBookkeeping(force = true)
                         updateReadingState()
                         // TTS catch-up: после окончания жеста сразу возвращаем подсветку
                         // на экран, не дожидаясь следующей эмиссии абзаца (может быть
@@ -1244,6 +1245,16 @@ class ReaderActivity : BaseActivity() {
         fadeInTextLiveData.postValue(true)
     }
 
+    private fun updateScrollBookkeeping(force: Boolean = false) {
+        val now = SystemClock.elapsedRealtime()
+        if (!force && now - lastScrollBookkeepingMs < 50L) return
+        lastScrollBookkeepingMs = now
+        updateCurrentReadingPosSavingState(
+            viewAdapter.listView.fromPositionToIndex(viewBind.listView.firstVisiblePosition)
+        )
+        updateInfoView()
+    }
+
     private fun updateInfoView() {
         val lastVisiblePosition = viewBind.listView.lastVisiblePosition
         val itemIndex = viewAdapter.listView.fromPositionToIndex(lastVisiblePosition)
@@ -1259,31 +1270,47 @@ class ReaderActivity : BaseActivity() {
         if (pixels == 0 || !readingScrollAllowed()) return
         if (manual) userHasScrolled = true
         viewBind.listView.scrollListBy(pixels)
-        if (manual) updateReadingState()
         if (pixels > 0 && !viewBind.listView.canScrollVertically(1)) {
             viewModel.chaptersLoader.tryLoadNext()
         }
     }
 
+    private suspend fun awaitReaderFrame(): Long = suspendCancellableCoroutine { continuation ->
+        val choreographer = Choreographer.getInstance()
+        val callback = Choreographer.FrameCallback { frameTime ->
+            if (continuation.isActive) continuation.resume(frameTime)
+        }
+        choreographer.postFrameCallback(callback)
+        continuation.invokeOnCancellation { choreographer.removeFrameCallback(callback) }
+    }
+
+    private fun nativeScrollInProgress(): Boolean {
+        if (listIsScrolling &&
+            lastScrollState == AbsListView.OnScrollListener.SCROLL_STATE_FLING &&
+            SystemClock.elapsedRealtime() - lastScrollEventTime > 500L) {
+            listIsScrolling = false
+            lastScrollState = AbsListView.OnScrollListener.SCROLL_STATE_IDLE
+        }
+        return listIsScrolling
+    }
+
     private suspend fun CoroutineScope.runAutoScroll() {
         val density = resources.displayMetrics.density
-        var remainder = 0f
-        var last = SystemClock.elapsedRealtime()
-        while (isActive) {
-            delay(FRAME_DELTA_MS)
-            val now = SystemClock.elapsedRealtime()
-            val elapsed = (now - last).coerceIn(0L, 50L)
-            last = now
-            if (autoScrollPaused || analogGesture || !readingScrollAllowed() ||
-                appPreferences.READER_ANALOG_SCROLL_ENABLED.value ||
-                viewModel.state.showReaderInfo.value) {
-                remainder = 0f
-                continue
+        val motion = ReaderScrollMotion()
+        try {
+            while (isActive) {
+                val frame = awaitReaderFrame()
+                if (autoScrollPaused || analogGesture || nativeScrollInProgress() ||
+                    !readingScrollAllowed() || appPreferences.READER_ANALOG_SCROLL_ENABLED.value ||
+                    viewModel.state.showReaderInfo.value) {
+                    motion.reset()
+                    continue
+                }
+                val speed = appPreferences.READER_AUTOSCROLL_SPEED.value * density
+                scrollReaderBy(motion.advance(frame, speed), manual = false)
             }
-            val speed = appPreferences.READER_AUTOSCROLL_SPEED.value * density
-            val (pixels, total) = accumulatedPixels(speed, elapsed, remainder)
-            remainder = total - pixels
-            scrollReaderBy(pixels, manual = false)
+        } finally {
+            updateScrollBookkeeping(force = true)
         }
     }
 
@@ -1317,18 +1344,17 @@ class ReaderActivity : BaseActivity() {
                     delay(250L)
                     if (!analogGesture || analogCancelled) return@launch
                     analogHeld = true
-                    var remainder = 0f
-                    var last = SystemClock.elapsedRealtime()
+                    val motion = ReaderScrollMotion()
                     while (isActive && analogGesture && !analogCancelled &&
                         appPreferences.READER_ANALOG_SCROLL_ENABLED.value && readingScrollAllowed()) {
-                        delay(FRAME_DELTA_MS)
-                        val now = SystemClock.elapsedRealtime()
-                        val elapsed = (now - last).coerceIn(0L, 50L)
-                        last = now
+                        val frame = awaitReaderFrame()
+                        if (!analogGesture || analogCancelled || !readingScrollAllowed()) break
+                        if (nativeScrollInProgress()) {
+                            motion.reset()
+                            continue
+                        }
                         val speed = analogScrollSpeed((analogStartY - analogY) / density) * density
-                        val (pixels, total) = accumulatedPixels(speed, elapsed, remainder)
-                        remainder = total - pixels
-                        scrollReaderBy(pixels, manual = true)
+                        scrollReaderBy(motion.advance(frame, speed), manual = true)
                     }
                 }
                 return true
@@ -1351,8 +1377,13 @@ class ReaderActivity : BaseActivity() {
                 if (tap) {
                     val linePx = appPreferences.READER_FONT_SIZE.value *
                         appPreferences.READER_LINE_HEIGHT.value * resources.displayMetrics.scaledDensity
-                    scrollReaderBy((linePx * 3f).toInt().coerceAtLeast(1), manual = true)
+                    if (readingScrollAllowed()) {
+                        userHasScrolled = true
+                        // Use ListView's native vsync-driven animation for short steps.
+                        viewBind.listView.smoothScrollBy((linePx * 3f).toInt().coerceAtLeast(1), 180)
+                    }
                 }
+                updateScrollBookkeeping(force = true)
             }
             MotionEvent.ACTION_CANCEL -> cancelAnalogGesture()
         }
@@ -1445,15 +1476,13 @@ class ReaderActivity : BaseActivity() {
         val item = viewModel.items.getOrNull(firstVisibleItemIndex) ?: return
         if (item !is ReaderItem.Position) return
 
-        val offset = viewBind.listView.run { getChildAt(0).top - paddingTop }
-        viewModel.readingCurrentChapter = ChapterState(
+        val offset = viewBind.listView.run { (getChildAt(0)?.top ?: return) - paddingTop }
+        val position = ChapterState(
             chapterUrl = item.chapterUrl,
             chapterItemPosition = item.chapterItemPosition,
             offset = offset,
             savedWithSplit = appPreferences.READER_SENTENCE_SPLITTING.value
         )
+        if (position != viewModel.readingCurrentChapter) viewModel.readingCurrentChapter = position
     }
 }
-
-// Период тика автопрокрутки (мс): 16 мс ≈ 60 fps.
-private const val FRAME_DELTA_MS = 16L

@@ -138,18 +138,15 @@ class RecessedTextView @JvmOverloads constructor(
 
     private fun clearFactor() {
         tiles.values.forEach { tile ->
-            tile.factor?.recycle()
             tile.factor = null
             tile.factorShader = null
             tile.compositeShader = null
-            tile.bakedOverlay?.recycle()
             tile.bakedOverlay = null
         }
     }
 
     private fun clearTiles() {
         clearFactor()
-        tiles.values.forEach { it.mask.recycle() }
         tiles.clear()
     }
 
@@ -182,7 +179,9 @@ class RecessedTextView @JvmOverloads constructor(
 
         tiles[top]?.let { if (!it.mask.isRecycled) return it }
         return try {
-            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+                density = Bitmap.DENSITY_NONE
+            }
             val tile = MaskTile(top, bmp)
             val maskCanvas = Canvas(bmp)
             maskCanvas.translate(2f, 2f - top)
@@ -282,6 +281,7 @@ class RecessedTextView @JvmOverloads constructor(
                 }
             }
             Bitmap.createBitmap(output, w, h, Bitmap.Config.ARGB_8888).also {
+                it.density = Bitmap.DENSITY_NONE
                 tile.factor = it
             }
         } catch (_: OutOfMemoryError) {
@@ -339,6 +339,7 @@ class RecessedTextView @JvmOverloads constructor(
                 }
             }
             Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888).also {
+                it.density = Bitmap.DENSITY_NONE
                 tile.bakedOverlay = it
             }
         } catch (_: OutOfMemoryError) {
@@ -452,15 +453,12 @@ class RecessedTextView @JvmOverloads constructor(
                 canvas.drawBitmap(mask, x, tileY, tintedInk)
             }
         }
-        // Evict only AFTER all visible bitmaps have been drawn. Otherwise
-        // long visible paragraphs may reference recycled glyph masks.
+        // Drop cache references, but never recycle a bitmap referenced by a
+        // hardware display list: RenderThread can still be drawing it.
         while (tiles.size > maxCachedTiles) {
             val iterator = tiles.entries.iterator()
-            val entry = iterator.next()
+            iterator.next()
             iterator.remove()
-            entry.value.factor?.recycle()
-            entry.value.bakedOverlay?.recycle()
-            entry.value.mask.recycle()
         }
     }
 

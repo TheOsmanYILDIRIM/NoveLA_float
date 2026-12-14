@@ -463,8 +463,8 @@ internal class ReaderSession(
         if (
             userHasScrolled &&
             readerTextToSpeech.isActive.value &&
-            !readerTextToSpeech.isSpeaking.value &&
-            chapterIndex >= ttsCurrentChapterIndex + 1
+            !readerTextToSpeech.state.isPlaying.value &&
+            chapterIndex > readerTextToSpeech.state.currentActiveItemState.value.itemPos.chapterIndex
         ) {
             Timber.d("Auto-stop TTS: user on chapter $chapterIndex, TTS was on $ttsCurrentChapterIndex")
             // Авто-остановка: позиция TTS сбрасывается к первому видимому элементу, чтобы
@@ -472,10 +472,11 @@ internal class ReaderSession(
             // главе N, скролл на N+2 → озвучка шла с главы N). Сброс ставит валидный
             // chapterIndex → isThereActiveItem остаётся true, isActive не гаснет и
             // уведомление/мини-плеер TTS продолжают жить.
-            readerTextToSpeech.stop()
-            readerTextToSpeech.forceResetState(
-                items.getOrNull(itemIndex) as? ReaderItem.Position
-            )
+            val target = items.getOrNull(itemIndex) as? ReaderItem.Position
+            if (target != null) {
+                readerTextToSpeech.stop()
+                readerTextToSpeech.forceResetState(target)
+            }
         }
 
         if (chapterIndex != lastChapterIndex) {
