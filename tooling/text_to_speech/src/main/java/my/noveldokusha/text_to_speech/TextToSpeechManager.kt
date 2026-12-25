@@ -1,6 +1,9 @@
 package my.noveldokusha.text_to_speech
 
 import android.content.Context
+import android.media.AudioManager
+import android.media.audiofx.AudioEffect
+import android.media.audiofx.LoudnessEnhancer
 import android.os.Bundle
 import android.os.SystemClock
 import android.speech.tts.TextToSpeech
@@ -44,6 +47,8 @@ data class VoiceData(
     val quality: Int,
     val enginePackage: String,
 )
+
+internal fun narrationGainMillibels(db: Int): Int = db.coerceIn(0, 12) * 100
 
 private const val MIN_RANGE_HOLD_MS = 100L
 // Реальная частота синтеза каждого куска берётся из onBeginSynthesis (сетевые голоса
@@ -203,6 +208,67 @@ class TextToSpeechManager<T : Utterance<T>>(
     val voiceSpeed = mutableFloatStateOf(1f)
     val voicePitch = mutableFloatStateOf(1f)
     val activeVoice = mutableStateOf<VoiceData?>(null)
+
+    // Use only the TTS output session, never session 0 (the global output mix).
+    private val narrationPrefs = context.getSharedPreferences("tts_audio", Context.MODE_PRIVATE)
+    val narrationGainDb = mutableStateOf(narrationPrefs.getInt("narration_gain_db", 0).coerceIn(0, 12))
+    val narrationGainUnavailable = mutableStateOf(false)
+    private var narrationSessionId = 0
+    private var narrationEnhancer: LoudnessEnhancer? = null
+
+    @Synchronized
+    fun setNarrationGainDb(db: Int) {
+        val safe = db.coerceIn(0, 12)
+        narrationGainDb.value = safe
+        narrationPrefs.edit().putInt("narration_gain_db", safe).apply()
+        if (safe == 0) {
+            releaseNarrationEffect()
+            narrationGainUnavailable.value = false
+        } else if (narrationSessionId > 0) {
+            applyNarrationGain()
+        }
+    }
+
+    private fun releaseNarrationEffect() {
+        narrationEnhancer?.let { runCatching { it.release() } }
+        narrationEnhancer = null
+    }
+
+    private fun applyNarrationGain() {
+        if (narrationSessionId <= 0 || narrationGainDb.value == 0) return
+        try {
+            val effect = narrationEnhancer ?: LoudnessEnhancer(narrationSessionId).also {
+                narrationEnhancer = it
+            }
+            effect.setTargetGain(narrationGainMillibels(narrationGainDb.value))
+            check(effect.setEnabled(true) == AudioEffect.SUCCESS)
+            narrationGainUnavailable.value = false
+        } catch (e: RuntimeException) {
+            releaseNarrationEffect()
+            narrationGainUnavailable.value = true
+            Timber.w(e, "Narration audio enhancement unavailable; using normal TTS")
+        }
+    }
+
+    @Synchronized
+    private fun narrationOutputSession(): Int {
+        if (narrationSessionId <= 0) {
+            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            narrationSessionId = runCatching { audioManager.generateAudioSessionId() }.getOrDefault(0)
+        }
+        if (narrationGainDb.value > 0) {
+            if (narrationSessionId <= 0) narrationGainUnavailable.value = true
+            else if (narrationEnhancer == null && !narrationGainUnavailable.value) applyNarrationGain()
+        }
+        return narrationSessionId
+    }
+
+    @Synchronized
+    private fun releaseNarrationSession() {
+        releaseNarrationEffect()
+        narrationSessionId = 0
+        narrationGainUnavailable.value = false
+    }
     // serviceLoadedFlow с replay=1 защищает стартовую подписку (ReaderTextToSpeech init):
     // голоса могут эмитнуться раньше, чем take(1)-коллектор зарегистрируется в другой
     // корутине на Dispatchers.Default. Но эта же буферизация ломает ожидание смены движка:
@@ -321,12 +387,14 @@ class TextToSpeechManager<T : Utterance<T>>(
     fun stop() {
         Timber.d( "stop() queueSize=${_queueList.size}")
         service.stop()
+        releaseNarrationSession()
         cancelDelayedRanges()
         clearAllTracking()
     }
 
     fun shutdown() {
         runCatching { service.stop() }
+        releaseNarrationSession()
         auxiliaryServices.forEach { runCatching { it.shutdown() } }
         auxiliaryServices.clear()
         cancelDelayedRanges()
@@ -384,10 +452,12 @@ class TextToSpeechManager<T : Utterance<T>>(
         Timber.d( "speak id=${textSynthesis.utteranceId} subItems=${subItems.size} queueSize=${_queueList.size} bounds=$sliceBounds wall=${SystemClock.elapsedRealtime()}")
         var enqueueFailed = false
         var currentOffset = 0
+        val outputSession = narrationOutputSession()
         subItems.forEachIndexed { index, textSlice ->
             val uniqueID = "$index|${currentOffset + leadingOffset}|${textSynthesis.utteranceId}"
             val bundle = Bundle().apply {
                 putString(TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID, uniqueID)
+                if (outputSession > 0) putInt(TextToSpeech.Engine.KEY_PARAM_SESSION_ID, outputSession)
             }
             val result = service.speak(textSlice, TextToSpeech.QUEUE_ADD, bundle, uniqueID)
             if (result != TextToSpeech.SUCCESS) {

@@ -6,6 +6,15 @@ import org.junit.Test
 
 class TextToSpeechManagerCalibrationTest {
 
+    @Test
+    fun `narration gain converts decibels and clamps unsafe settings`() {
+        assertEquals(0, narrationGainMillibels(-1))
+        assertEquals(0, narrationGainMillibels(0))
+        assertEquals(600, narrationGainMillibels(6))
+        assertEquals(1200, narrationGainMillibels(12))
+        assertEquals(1200, narrationGainMillibels(Int.MAX_VALUE))
+    }
+
     private fun assertClose(expected: Float, actual: Float?, eps: Float = 0.05f) {
         assertEquals(expected, actual ?: Float.NaN, eps)
     }

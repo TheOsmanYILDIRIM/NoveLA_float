@@ -73,6 +73,9 @@ internal data class TextToSpeechSettingData(
     val musicDuckingEnabled: State<Boolean> = mutableStateOf(false),
     val setMusicDuckingEnabled: (Boolean) -> Unit = {},
     val endSession: () -> Unit = {},
+    val narrationGainDb: State<Int> = mutableStateOf(0),
+    val setNarrationGainDb: (Int) -> Unit = {},
+    val narrationGainUnavailable: State<Boolean> = mutableStateOf(false),
 )
 
 internal data class TextSynthesis(
@@ -365,6 +368,9 @@ internal class ReaderTextToSpeech(
         musicDuckingEnabled = musicDucking,
         setMusicDuckingEnabled = ::setMusicDuckingEnabled,
         endSession = onEndSession,
+        narrationGainDb = manager.narrationGainDb,
+        setNarrationGainDb = manager::setNarrationGainDb,
+        narrationGainUnavailable = manager.narrationGainUnavailable,
     )
 
     val isActive = derivedStateOf { state.isThereActiveItem.value || state.isPlaying.value }

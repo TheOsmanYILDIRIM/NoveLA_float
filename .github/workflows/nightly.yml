@@ -55,6 +55,9 @@ jobs:
       - name: Test regex import and reader replacement
         run: ./gradlew :core:testDebugUnitTest --tests 'my.noveldokusha.core.models.RegexRuleBatchTest' --tests 'my.noveldokusha.core.appPreferences.PortableSettingsBackupTest' :features:reader:testDebugUnitTest --tests 'my.noveldokusha.features.reader.tools.ApplyUserRegexRulesTest' --tests 'my.noveldokusha.features.reader.AnalogScrollSpeedTest' --tests 'my.noveldokusha.features.reader.ReaderScrollMotionTest' -PlocalPropertiesFilePath=custom.properties
 
+      - name: Test narrator gain and TTS calibration
+        run: ./gradlew :tooling:text_to_speech:testDebugUnitTest --tests 'my.noveldokusha.text_to_speech.TextToSpeechManagerCalibrationTest' -PlocalPropertiesFilePath=custom.properties
+
       - name: Build release APK
         run: |
           ./gradlew assembleRelease -PlocalPropertiesFilePath=custom.properties

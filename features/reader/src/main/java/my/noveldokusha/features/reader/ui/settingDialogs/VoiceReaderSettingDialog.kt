@@ -173,6 +173,28 @@ internal fun VoiceReaderSettingDialog(
                     onValueChangeFinished = { state.setVoiceSpeed(localSpeed) },
                 )
 
+                var localGain by remember { mutableFloatStateOf(state.narrationGainDb.value.toFloat()) }
+                LaunchedEffect(state.narrationGainDb.value) {
+                    localGain = state.narrationGainDb.value.toFloat()
+                }
+                PillSlider(
+                    label = "Anlatıcı ses yükseltme",
+                    value = localGain,
+                    valueRange = 0f..12f,
+                    onValueChange = { localGain = kotlin.math.round(it) },
+                    valueText = "+${localGain.toInt()} dB",
+                    enabled = !isScrolling,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    onValueChangeFinished = { state.setNarrationGainDb(localGain.toInt()) },
+                )
+                if (state.narrationGainUnavailable.value) {
+                    Text(
+                        "Bu cihazda anlatıcı ses yükseltme kullanılamıyor.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+
                 val sleepRemaining = state.sleepTimerRemainingSeconds.value
                 var sleepMenuExpanded by remember { mutableStateOf(false) }
 
