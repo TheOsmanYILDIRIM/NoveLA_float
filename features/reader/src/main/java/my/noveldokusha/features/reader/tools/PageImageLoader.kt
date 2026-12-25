@@ -4,23 +4,15 @@ import android.content.Context
 import android.graphics.BitmapFactory
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import my.noveldokusha.core.AppCacheConfig
 import my.noveldokusha.core.addLocalUriPrefix
 import my.noveldokusha.core.utils.refererFor
 import my.noveldokusha.data.DownloadedPageChaptersStore
-import my.noveldokusha.features.reader.manga.MangaPage
 import my.noveldokusha.network.NetworkClient
 import okhttp3.CacheControl
 import okhttp3.Request
@@ -55,7 +47,6 @@ class PageImageLoader @Inject constructor(
         private const val MAX_CACHE_BYTES = AppCacheConfig.PAGE_IMAGES_CACHE_BYTES
         private const val CACHE_DIR = AppCacheConfig.PAGE_IMAGES_CACHE_DIR
         private const val CBZ_SCHEME = "cbz://"
-        private const val PREFETCH_PARALLELISM = 6
         private const val MAX_OPEN_ZIP_FILES = 3
     }
 
@@ -84,15 +75,6 @@ class PageImageLoader @Inject constructor(
 
     // Дедупликация одновременных загрузок одной страницы (скролл + префетч).
     private val inflight = java.util.concurrent.ConcurrentHashMap<String, CompletableDeferred<PageImage?>>()
-    private val prefetchScope = CoroutineScope(
-        SupervisorJob() + Dispatchers.IO.limitedParallelism(PREFETCH_PARALLELISM)
-    )
-
-    // Семафор ограничивает число одновременных загрузок префетча (см.
-    // PREFETCH_PARALLELISM). Холдерные load() его НЕ используют — видимая
-    // страница всегда грузится с приоритетом, минуя очередь префетча.
-    private val prefetchSemaphore = Semaphore(PREFETCH_PARALLELISM)
-
     private fun sha256(input: String): String =
         MessageDigest.getInstance("SHA-256")
             .digest(input.toByteArray())
@@ -143,27 +125,6 @@ class PageImageLoader @Inject constructor(
         }
         if (dims != null) dimsCache[url] = dims
         return dims
-    }
-
-    /**
-     * Префетч страниц манга-ридера (следующие страницы текущей главы).
-     * Ошибки игнорируются — load() при показе повторит запрос.
-     * Все страницы запускаются сразу, семафор ограничивает число
-     * одновременных загрузок (PREFETCH_PARALLELISM).
-     */
-    internal fun prefetchPages(chapterUrl: String, pages: List<MangaPage>) {
-        if (pages.isEmpty()) return
-        prefetchScope.launch {
-            // Все страницы запускаются сразу; семафор ограничивает число
-            // ОДНОВРЕМЕННЫХ загрузок. Старый chunked+awaitAll ждал самый
-            // медленный файл чанка и простаивал остальные каналы — теперь
-            // докачалась одна страница, и следующая стартует немедленно.
-            pages.map { page ->
-                async {
-                    prefetchSemaphore.withPermit { load(chapterUrl, page.url) }
-                }
-            }.awaitAll()
-        }
     }
 
     /**
