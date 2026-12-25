@@ -1,0 +1,61 @@
+name: Cevher Context v2 sample
+on:
+  push:
+    branches: [research/cevher-sample]
+    paths: ['.github/workflows/cevher-sample.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  translate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU inference dependencies
+        run: pip install ctranslate2 sentencepiece huggingface_hub
+      - name: Translate the original fantasy passage
+        env:
+          HF_HUB_DISABLE_TELEMETRY: '1'
+        run: |
+          python - <<'PY'
+          import os, time, resource
+          from pathlib import Path
+          import ctranslate2
+          import sentencepiece as spm
+          from huggingface_hub import snapshot_download
+          snapshot = Path(snapshot_download(repo_id="batuhanozkose/cevher-context-v2", allow_patterns=["ct2-int8/*"]))
+          p = snapshot / "ct2-int8"
+          src = spm.SentencePieceProcessor(model_file=str(p/"source.spm"))
+          tgt = spm.SentencePieceProcessor(model_file=str(p/"target.spm"))
+          tr = ctranslate2.Translator(str(p), device="cpu", compute_type="int8", inter_threads=1, intra_threads=4)
+          paragraphs = [
+              "The dungeon had a way of getting under your skin. By the time Rain reached the third floor, his mana was all but spent, and the torch in his left hand had begun to sputter.",
+              "“Don't tell me you're going to turn back now,” Val said, raising an eyebrow.",
+              "“Not a chance. But if that thing moves, we're in over our heads.”",
+              "A faint blue light pulsed beneath the creature's scales. Rain tightened his grip on the sword. His new skill, Mana Manipulation, was still at level three. He could only hope it would be enough."
+          ]
+          def translate(texts):
+              inputs = [src.encode(t, out_type=str) + ["</s>"] for t in texts]
+              assert all(len(t) <= 1024 for t in inputs)
+              start = time.perf_counter()
+              results = tr.translate_batch(inputs, beam_size=2, max_decoding_length=512, repetition_penalty=1.08, no_repeat_ngram_size=4)
+              elapsed = time.perf_counter()-start
+              outputs = [tgt.decode([t for t in r.hypotheses[0] if t not in {"<pad>","</s>","<s>"}]).strip() for r in results]
+              assert len(outputs)==len(texts) and all(outputs), "Missing translation"
+              return outputs, elapsed
+          full, t1 = translate(["\n".join(paragraphs)])
+          separate, t2 = translate(paragraphs)
+          report = f"Model revision: {snapshot.name}\nCT2 version: {ctranslate2.__version__}\n\nFULL PASSAGE ({t1:.3f}s):\n{full[0]}\n\nPARAGRAPH MODE ({t2:.3f}s):\n" + "\n\n".join(separate)
+          report += f"\n\nPeak RSS: {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024:.1f} MiB (Linux runner; not mobile)."
+          print(report)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write(report)
+          Path("cevher-result.txt").write_text(report, encoding="utf-8")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cevher-result
+          path: cevher-result.txt
