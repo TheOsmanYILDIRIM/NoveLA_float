@@ -161,14 +161,14 @@ private fun UnifiedExtensionsScreen(
                 val localExtensionAuthor = stringResource(my.noveldokusha.strings.R.string.extension_author_local)
                 val filteredExtensions = state.availableExtensions
                     .filter { state.selectedLanguages.isEmpty() || it.language in state.selectedLanguages }
-                    .filter { state.selectedContentType.isEmpty() || it.contentType == state.selectedContentType || (state.selectedContentType == "novel" && it.contentType.isEmpty()) }
+                    .filter { it.isInstalled || (it.contentType != "manga" && it.contentType != "video") }
 
                 val localInstalledExtensions = remember(state.extensions, state.availableExtensions, state.selectedLanguages, state.selectedContentType) {
                     val ids = filteredExtensions.map { it.id }.toSet()
                     state.extensions
                         .filter { it.id !in ids }
                         .filter { state.selectedLanguages.isEmpty() || it.language in state.selectedLanguages }
-                        .filter { state.selectedContentType.isEmpty() || it.contentType == state.selectedContentType || (state.selectedContentType == "novel" && it.contentType.isEmpty()) }
+                        // Keep existing installations visible for manual removal.
                         .map { installed ->
                             ExtensionInfo(
                                 id = installed.id,
@@ -248,27 +248,6 @@ private fun UnifiedExtensionsScreen(
                         singleLine = true
                     )
 
-                    // Content type filter chips
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val contentTypeOptions = listOf(
-                            "" to stringResource(StringsR.string.all_categories),
-                            "manga" to stringResource(StringsR.string.content_type_manga),
-                            "novel" to stringResource(StringsR.string.content_type_novel),
-                            "video" to stringResource(StringsR.string.content_type_video),
-                        )
-                        contentTypeOptions.forEach { (value, label) ->
-                            FilterChip(
-                                selected = state.selectedContentType == value,
-                                onClick = { viewModel.onEvent(ExtensionsScreenEvent.OnContentTypeFilterToggle(value)) },
-                                label = { Text(label) },
-                            )
-                        }
-                    }
 
                     val searchFilteredExtensions = if (searchQuery.isBlank()) {
                         filteredExtensions

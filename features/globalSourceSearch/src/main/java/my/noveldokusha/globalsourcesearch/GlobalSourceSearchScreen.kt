@@ -118,26 +118,6 @@ internal fun GlobalSourceSearchScreen(
                     }
                 }
 
-                // Селектор типа контента: показывается всегда (и при входе
-                // из глобального поиска, и со страницы книги).
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                ) {
-                    val scopeOptions = listOf(
-                        "" to stringResource(StringsR.string.all_categories),
-                        "novel" to stringResource(StringsR.string.content_type_novel),
-                        "manga" to stringResource(StringsR.string.content_type_manga),
-                        "video" to stringResource(StringsR.string.content_type_video),
-                    )
-                    scopeOptions.forEach { (value, label) ->
-                        FilterChip(
-                            selected = selectedScope == value,
-                            onClick = { onScopeChange(value) },
-                            label = { Text(label) },
-                        )
-                    }
-                }
 
                 val progress by remember {
                     derivedStateOf {

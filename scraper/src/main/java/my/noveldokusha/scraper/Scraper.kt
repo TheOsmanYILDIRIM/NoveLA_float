@@ -62,6 +62,7 @@ class Scraper @Inject constructor(
     val sourcesCatalogListFlow: kotlinx.coroutines.flow.Flow<List<SourceInterface.Catalog>> =
         _luaSources.map { lua ->
             (localSourcesList + lua).filterIsInstance<SourceInterface.Catalog>()
+                .filter { it.contentType != "manga" && it.contentType != "video" }
         }
 
     val sourcesLanguagesListFlow: kotlinx.coroutines.flow.Flow<List<my.noveldokusha.core.LanguageCode>> =

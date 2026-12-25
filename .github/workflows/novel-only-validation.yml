@@ -107,6 +107,16 @@ jobs:
           git grep -nE 'RecessedTextView|analogScrollSpeed|NovelaTranslateBridge|PAGE_TRANSLATOR_JS' -- '*.kt' '*.xml' > removed-feature-references.txt || true
           test ! -s removed-feature-references.txt
           ls -l release-artifacts/*.apk
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          old=8575554
+          apk=next(Path("release-artifacts").glob("NoveLA_Clone*.apk"))
+          new=apk.stat().st_size
+          result={"baseline_commit":"d6cf1f575a6313ae45b8742e91312325ec3de3c6","baseline_clone_bytes":old,"new_clone_bytes":new,"saved_bytes":old-new,"saved_percent":round(100*(old-new)/old,2)}
+          print(json.dumps(result,indent=2))
+          Path("apk-size-comparison.json").write_text(json.dumps(result,indent=2))
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: novel-only-validation
@@ -114,4 +124,5 @@ jobs:
             release-artifacts/
             media-integration.txt
             removed-feature-references.txt
+            apk-size-comparison.json
           if-no-files-found: error

@@ -64,7 +64,7 @@ internal class GlobalSourceSearchViewModel @Inject constructor(
     // При входе из глобального поиска (contentType пустой) дефолт берётся из
     // настроек; со страницы книги — фиксируется на типе этой книги.
     val searchScope = state.asMutableStateOf("searchScope") {
-        contentType.ifEmpty { appPreferences.GLOBAL_SEARCH_CONTENT_TYPE.value }
+        "novel"
     }
     val sourcesResults = mutableStateListOf<SourceResults>()
 
@@ -151,11 +151,8 @@ internal class GlobalSourceSearchViewModel @Inject constructor(
 
     // Совпадение типа источника со scope: "" — все типы,
     // "novel" включает источники с пустым contentType (пустой = новелла).
-    private fun matchesScope(sourceContentType: String, scope: String): Boolean = when (scope) {
-        "" -> true
-        "novel" -> sourceContentType == "novel" || sourceContentType.isEmpty()
-        else -> sourceContentType == scope
-    }
+    private fun matchesScope(sourceContentType: String, @Suppress("UNUSED_PARAMETER") scope: String): Boolean =
+        sourceContentType != "manga" && sourceContentType != "video"
 }
 
 internal data class SourceResults(

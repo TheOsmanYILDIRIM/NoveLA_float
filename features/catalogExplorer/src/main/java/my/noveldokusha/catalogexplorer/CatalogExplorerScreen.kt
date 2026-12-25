@@ -259,24 +259,6 @@ fun CatalogExplorerScreen(
                             onClearAll = viewModel::clearLanguageFilter,
                             visible = uiState.showLanguageChips,
                         )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        ) {
-                            val contentTypeOptions = listOf(
-                                "" to stringResource(StringsR.string.all_categories),
-                                "manga" to stringResource(StringsR.string.content_type_manga),
-                                "novel" to stringResource(StringsR.string.content_type_novel),
-                                "video" to stringResource(StringsR.string.content_type_video),
-                            )
-                            contentTypeOptions.forEach { (value, label) ->
-                                FilterChip(
-                                    selected = uiState.selectedContentType == value,
-                                    onClick = { viewModel.toggleContentType(value) },
-                                    label = { Text(label) },
-                                )
-                            }
-                        }
                     }
                 } else {
                     LanguageFilterChips(
@@ -293,11 +275,10 @@ fun CatalogExplorerScreen(
             when (uiState.selectedTabIndex) {
                 0 -> {
                     // Browse tab content
-                    val filteredSources = remember(uiState.sourcesList, uiState.selectedLanguages, uiState.selectedContentType) {
+                    val filteredSources = remember(uiState.sourcesList, uiState.selectedLanguages) {
                         uiState.sourcesList.filter { item ->
                             val langOk = uiState.selectedLanguages.isEmpty() || item.catalog.isLocalSource || item.catalog.languageTag in uiState.selectedLanguages
-                            val typeOk = uiState.selectedContentType.isEmpty() || item.catalog.contentType == uiState.selectedContentType || (uiState.selectedContentType == "novel" && item.catalog.contentType.isEmpty())
-                            langOk && typeOk
+                            langOk
                         }
                     }
                     CatalogList(
