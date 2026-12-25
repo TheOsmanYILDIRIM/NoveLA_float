@@ -20,14 +20,11 @@ import my.noveldokusha.coreui.theme.Theme
 import my.noveldokusha.coreui.AppThemeProvider
 import my.noveldokusha.core.Toasty
 import my.noveldokusha.core.appPreferences.AppPreferences
-import my.noveldokusha.core.appPreferences.TranslationSettingsResolver
 import my.noveldokusha.network.interceptors.CloudflareBypassSignal
 import my.noveldokusha.network.interceptors.PluginUARegistry
 import my.noveldokusha.network.interceptors.resolveUserAgent
-import my.noveldokusha.text_translator.domain.TranslationManager
 import org.json.JSONTokener
 import timber.log.Timber
-import java.util.Locale
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -41,16 +38,12 @@ class WebViewActivity : ComponentActivity() {
     @Inject lateinit var toasty: Toasty
     @Inject lateinit var themeProvider: AppThemeProvider
     @Inject lateinit var appPreferences: AppPreferences
-    @Inject lateinit var translationManager: TranslationManager
-    @Inject lateinit var translationSettingsResolver: TranslationSettingsResolver
 
     private var currentTargetUrl: String = ""
-    private var bookUrl: String = ""
     private var isBypassMode: Boolean = false
     private var oldCfClearance: String = ""
     private var hasAutoClosed: Boolean = false  // ponytail: dedup guard for auto-close paths
     private lateinit var webView: WebView
-    private lateinit var translateBridge: NovelaTranslateBridge
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -78,20 +71,6 @@ class WebViewActivity : ComponentActivity() {
         setContent {
             var isReady by remember { mutableStateOf(isBypassMode) }
             var currentUrl by remember { mutableStateOf(currentTargetUrl) }
-            var isTranslated by remember { mutableStateOf(false) }
-
-            // Резолв target: сначала по bookUrl (если передан), затем по URL WebView.
-            // scraper.getCompatibleSource ищет sourceId по baseUrl плагина.
-            val resolvedTarget = remember(bookUrl, currentTargetUrl) {
-                val fromBook = translationSettingsResolver.translationTargetForBook(bookUrl)
-                if (fromBook.isNotBlank()) fromBook
-                else {
-                    val sourceId = translationSettingsResolver.resolveSourceId(currentTargetUrl)
-                    if (sourceId != null) translationSettingsResolver.translationTargetForBook("", sourceId)
-                    else ""
-                }
-            }
-            val translationEnabled = !isBypassMode && resolvedTarget.isNotBlank()
 
             webView.webViewClient = object : WebViewClient() {
 
@@ -131,12 +110,6 @@ class WebViewActivity : ComponentActivity() {
 
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
-                    // Инъекция JS-обвязки перевода только вне bypass-режима и только на http(s)-документы.
-                    if (!isBypassMode && url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
-                        webView.evaluateJavascript(PAGE_TRANSLATOR_JS, null)
-                        isTranslated = false
-                        translateBridge.setActive(false)
-                    }
                     // ponytail: auto-close on cf_clearance in bypass mode — server-set cookies
                     // are already in CookieManager by onPageFinished; Turnstile JS cookies
                     // are caught by the polling fallback below.
@@ -250,41 +223,10 @@ class WebViewActivity : ComponentActivity() {
                     onReloadClicked = { webView.reload() },
                     onClearCookiesClicked = { hardResetSession() },
                     onCopyUrlClicked = { copyToClipboard(webView.url ?: currentUrl) },
-                    translationEnabled = translationEnabled,
-                    isTranslated = isTranslated,
-                    onTranslateClicked = {
-                        if (isTranslated) {
-                            // Закрываем гейт моста до restore(): отказ летящего батча
-                            // (устаревшей генерации) не должен показывать toast.
-                            translateBridge.setActive(false)
-                            webView.evaluateJavascript("window.__novelaPageTranslator.restore()", null)
-                        } else {
-                            // Целевой язык через каскад: per-novel → per-plugin → global → fallback
-                            val target = TargetLanguageResolver.resolve(
-                                resolvedTarget,
-                                Locale.getDefault().language
-                            )
-                            // Микроокно (мс) между setActive(true) и исполнением start() в JS:
-                            // гейт уже открыт, но перевод ещё не начался — вызов translateAsync
-                            // в этом окне пропустится (ограничение проектирования, см. NovelaTranslateBridge).
-                            translateBridge.setActive(true)
-                            webView.evaluateJavascript("window.__novelaPageTranslator.start('$target')", null)
-                        }
-                        isTranslated = !isTranslated
-                    }
                 )
             }
         }
 
-        // Мост JS→Kotlin→JS регистрируется безусловно (в bypass-режиме он просто
-        // не используется — JS-обвязка в onPageFinished не инъецируется, кнопка скрыта).
-        translateBridge = NovelaTranslateBridge(
-            webView,
-            translationManager,
-            lifecycleScope,
-            onError = { toasty.show("Translation failed") }
-        )
-        webView.addJavascriptInterface(translateBridge, "NovelaTranslate")
         webView.loadUrl(currentTargetUrl)
     }
 
@@ -302,7 +244,6 @@ class WebViewActivity : ComponentActivity() {
 
     private fun readIntentExtras(intent: Intent) {
         currentTargetUrl = intent.getStringExtra("url") ?: intent.data?.toString().orEmpty()
-        bookUrl = intent.getStringExtra("bookUrl").orEmpty()
         isBypassMode = intent.getBooleanExtra("isBypassMode", false)
         oldCfClearance = intent.getStringExtra("oldCfClearance") ?: ""
     }

@@ -130,10 +130,6 @@ internal fun StyleSettingDialog(
     onTextItalicChange: (Boolean) -> Unit,
     onTextUnderlineChange: (Boolean) -> Unit,
     onTextShadowChange: (Boolean) -> Unit,
-     onTextEngravedChange: (Boolean) -> Unit,
-     onEngravingEngineChange: (String) -> Unit,
-      onEngravingIntensityChange: (Float) -> Unit,
-     onEngravingTransparencyChange: (Float) -> Unit,
     onTextSmoothChange: (Boolean) -> Unit,
     onMarginLeftChange: (Float) -> Unit,
     onMarginRightChange: (Float) -> Unit,
@@ -690,14 +686,6 @@ internal fun StyleSettingDialog(
             }
             item {
                 FilterChip(
-                    selected = state.textEngraved.value,
-                    onClick = { onTextEngravedChange(!state.textEngraved.value) },
-                    label = { Text(stringResource(R.string.reader_text_engraved), maxLines = 1) },
-                    enabled = !isScrolling,
-                )
-            }
-            item {
-                FilterChip(
                     selected = state.textSmooth.value,
                     onClick = { onTextSmoothChange(!state.textSmooth.value) },
                     label = { Text(stringResource(R.string.reader_text_smooth), maxLines = 1) },
@@ -706,49 +694,6 @@ internal fun StyleSettingDialog(
             }
         }
 
-        if (state.textEngraved.value) {
-            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = state.engravingEngine.value != "bitmap",
-                    onClick = { onEngravingEngineChange("baked") },
-                    label = { Text("Hazır atlas · Hızlı") })
-                FilterChip(selected = state.engravingEngine.value == "bitmap",
-                    onClick = { onEngravingEngineChange("bitmap") },
-                    label = { Text("Bitmap · Detaylı") })
-            }
-            var intensity by remember(state.engravingIntensity.value) {
-                mutableFloatStateOf(state.engravingIntensity.value)
-            }
-            ReaderStepControl(
-                label = stringResource(R.string.reader_engraving_intensity),
-                step = 1f,
-                value = intensity,
-                valueRange = 0f..100f,
-                onValueChange = {
-                    intensity = it
-                    onEngravingIntensityChange(it)
-                },
-                valueText = "%.0f%%".format(intensity),
-                enabled = !isScrolling,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-            )
-            var transparency by remember(state.engravingTransparency.value) {
-                mutableFloatStateOf(state.engravingTransparency.value)
-            }
-            ReaderStepControl(
-                label = stringResource(R.string.reader_engraving_transparency),
-                step = 5f,
-                value = transparency,
-                valueRange = 0f..100f,
-                onValueChange = {
-                    transparency = it
-                    onEngravingTransparencyChange(it)
-                },
-                valueText = "%.0f%%".format(transparency),
-                enabled = !isScrolling,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-            )
-        }
 
         // Import font — system document picker, multi-select.
         // Row + weight(1f) растягивает кнопку на всю ширину и центрирует

@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -12,7 +11,6 @@ import timber.log.Timber
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.AbsListView
 import androidx.activity.compose.setContent
@@ -185,13 +183,6 @@ class ReaderActivity : BaseActivity() {
     private var autoScrollJob: Job? = null
     // Пауза по касанию/жизненному циклу: любой тач по списку останавливает скролл.
     private var autoScrollPaused = false
-    private var analogGesture = false
-    private var analogPointer = -1
-    private var analogStartY = 0f
-    private var analogY = 0f
-    private var analogHeld = false
-    private var analogCancelled = false
-    private var analogJob: Job? = null
     private var lastScrollBookkeepingMs = -100L
 
     // Double-tap detection for showing/hiding reader info
@@ -260,12 +251,6 @@ class ReaderActivity : BaseActivity() {
                 currentTextItalic = { appPreferences.READER_TEXT_ITALIC.value },
                 currentTextUnderline = { appPreferences.READER_TEXT_UNDERLINE.value },
                 currentTextShadow = { appPreferences.READER_TEXT_SHADOW.value },
-                currentTextEngraved = { appPreferences.READER_TEXT_ENGRAVED.value },
-                currentEngravingWallpaper = { engravedWallpaper },
-                currentEngravingBounds = { engravedWallpaperScreenBounds },
-                currentEngravingEngine = { appPreferences.READER_ENGRAVING_ENGINE.value },
-                currentEngravingIntensity = { appPreferences.READER_ENGRAVING_INTENSITY.value },
-                currentEngravingTransparency = { appPreferences.READER_ENGRAVING_TRANSPARENCY.value },
                 currentTextSmooth = { appPreferences.READER_TEXT_SMOOTH.value },
                 currentMarginLeft = { appPreferences.READER_MARGIN_LEFT.value },
                 currentMarginRight = { appPreferences.READER_MARGIN_RIGHT.value },
@@ -281,9 +266,8 @@ class ReaderActivity : BaseActivity() {
     private val backgroundLoader by lazy { BackgroundImageLoader(this) }
     // Shared bitmap reference for the same imported wallpaper rendered by Compose.
     // Old references stay valid until recycled ListView rows have been rebound.
-    private var engravedWallpaper: Bitmap? = null
+    private var contrastWallpaper: Bitmap? = null
     private var contrastTextColor: String = ""
-    private var engravedWallpaperScreenBounds: Rect? = null
 
     private val backPressedCallback = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
@@ -310,7 +294,7 @@ class ReaderActivity : BaseActivity() {
         contrastTextColor = ReaderTextContrast.color(
             background = appPreferences.READER_BACKGROUND_IMAGE.value,
             offset = appPreferences.READER_TEXT_CONTRAST_OFFSET.value,
-            wallpaper = engravedWallpaper,
+            wallpaper = contrastWallpaper,
             darkFallback = dark,
         )
     }
@@ -341,7 +325,7 @@ class ReaderActivity : BaseActivity() {
                                 BitmapFactory.Options().apply { inSampleSize = sample })
                         }.getOrNull()
                     }
-                    engravedWallpaper = wallpaper
+                    contrastWallpaper = wallpaper
                     updateContrastTextColor()
                     // The background file can change independently of the text style.
                     viewAdapter.listView.notifyDataSetChanged()
@@ -616,10 +600,6 @@ class ReaderActivity : BaseActivity() {
                 viewModel.state.settings.style.textItalic.value,
                 viewModel.state.settings.style.textUnderline.value,
                 viewModel.state.settings.style.textShadow.value,
-                viewModel.state.settings.style.textEngraved.value,
-                viewModel.state.settings.style.engravingEngine.value,
-                viewModel.state.settings.style.engravingIntensity.value,
-                viewModel.state.settings.style.engravingTransparency.value,
                 viewModel.state.settings.style.textSmooth.value,
             )
         }.drop(1)
@@ -717,18 +697,6 @@ class ReaderActivity : BaseActivity() {
                     onTextFontChanged = { appPreferences.READER_FONT_FAMILY.value = it },
                     onTextColorChanged = { appPreferences.READER_TEXT_COLOR.value = it },
                     onBackgroundChanged = { appPreferences.READER_BACKGROUND_IMAGE.value = it },
-                    onBackgroundBoundsChanged = { x, y, w, h ->
-                        if (w > 0 && h > 0) {
-                            val measured = Rect(x, y, x + w, y + h)
-                            if (measured != engravedWallpaperScreenBounds) {
-                                engravedWallpaperScreenBounds = measured
-                                // Avoid changing ListView data during Compose layout.
-                                viewBind.listView.post {
-                                    if (!isFinishing) viewAdapter.listView.notifyDataSetChanged()
-                                }
-                            }
-                        }
-                    },
                     onTextSizeChanged = { appPreferences.READER_FONT_SIZE.value = it },
                     onLineHeightChanged = { appPreferences.READER_LINE_HEIGHT.value = it },
                     onParagraphSpacingChanged = { appPreferences.READER_PARAGRAPH_SPACING.value = it },
@@ -753,10 +721,6 @@ class ReaderActivity : BaseActivity() {
                     onTextItalicChange = { appPreferences.READER_TEXT_ITALIC.value = it },
                     onTextUnderlineChange = { appPreferences.READER_TEXT_UNDERLINE.value = it },
                     onTextShadowChange = { appPreferences.READER_TEXT_SHADOW.value = it },
-                    onTextEngravedChange = { appPreferences.READER_TEXT_ENGRAVED.value = it },
-                    onEngravingEngineChange = { appPreferences.READER_ENGRAVING_ENGINE.value = if (it == "bitmap") "bitmap" else "baked" },
-                    onEngravingIntensityChange = { appPreferences.READER_ENGRAVING_INTENSITY.value = it.coerceIn(0f, 100f) },
-                    onEngravingTransparencyChange = { appPreferences.READER_ENGRAVING_TRANSPARENCY.value = it.coerceIn(0f, 100f) },
                     onTextSmoothChange = { appPreferences.READER_TEXT_SMOOTH.value = it },
                     onMarginLeftChange = { appPreferences.READER_MARGIN_LEFT.value = it },
                     onMarginRightChange = { appPreferences.READER_MARGIN_RIGHT.value = it },
@@ -778,10 +742,6 @@ class ReaderActivity : BaseActivity() {
                         appPreferences.READER_TEXT_ITALIC.value = false
                         appPreferences.READER_TEXT_UNDERLINE.value = false
                         appPreferences.READER_TEXT_SHADOW.value = false
-                        appPreferences.READER_TEXT_ENGRAVED.value = false
-                        appPreferences.READER_ENGRAVING_ENGINE.value = "baked"
-                        appPreferences.READER_ENGRAVING_INTENSITY.value = 50f
-                        appPreferences.READER_ENGRAVING_TRANSPARENCY.value = 100f
                         appPreferences.READER_TEXT_SMOOTH.value = true
                         appPreferences.READER_MARGIN_LEFT.value = 16f
                         appPreferences.READER_MARGIN_RIGHT.value = 16f
@@ -858,16 +818,9 @@ class ReaderActivity : BaseActivity() {
                 ) {
                     lastScrollEventTime = SystemClock.elapsedRealtime()
                     updateScrollBookkeeping()
-                    // Each cached text glyph mask is stable, but the sampled wallpaper
-                    // depends on the row's CURRENT screen position during scrolling.
-                    // Hardware display lists otherwise replay the previous frame's texture.
-                    if (appPreferences.READER_TEXT_ENGRAVED.value &&
-                        appPreferences.READER_ENGRAVING_ENGINE.value == "bitmap") {
-                        view?.let { invalidateVisibleEngravedText(it) }
-                    }
                     // Only trigger chapter loading when the user is actually scrolling,
                     // not during programmatic layout changes (e.g. after notifyDataSetChanged).
-                    if (listIsScrolling || analogGesture) {
+                    if (listIsScrolling) {
                         // Boundary loading is guarded by the loader. Do not run a
                         // second full reading-state update from the frame driver.
                         updateReadingState()
@@ -964,17 +917,6 @@ class ReaderActivity : BaseActivity() {
      * Keep the top/bottom screen bands clear through every chapter. Preserve
      * the first visible item's offset relative to the padded reading area.
      */
-    /** Refresh only visible engraved TextViews, without rebinding paragraphs. */
-    private fun invalidateVisibleEngravedText(list: AbsListView) {
-        fun invalidateDescendants(view: View) {
-            if (view is my.noveldokusha.features.reader.ui.RecessedTextView) {
-                if (view.isEngraved) view.invalidate()
-            } else if (view is ViewGroup) {
-                for (i in 0 until view.childCount) invalidateDescendants(view.getChildAt(i))
-            }
-        }
-        for (i in 0 until list.childCount) invalidateDescendants(list.getChildAt(i))
-    }
 
     private fun applyReaderViewportMargins(topDp: Float, bottomDp: Float) {
         val list = viewBind.listView
@@ -1300,8 +1242,8 @@ class ReaderActivity : BaseActivity() {
         try {
             while (isActive) {
                 val frame = awaitReaderFrame()
-                if (autoScrollPaused || analogGesture || nativeScrollInProgress() ||
-                    !readingScrollAllowed() || appPreferences.READER_ANALOG_SCROLL_ENABLED.value ||
+                if (autoScrollPaused || nativeScrollInProgress() ||
+                    !readingScrollAllowed() ||
                     viewModel.state.showReaderInfo.value) {
                     motion.reset()
                     continue
@@ -1320,87 +1262,12 @@ class ReaderActivity : BaseActivity() {
             MotionEvent.ACTION_DOWN -> autoScrollPaused = true
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> autoScrollPaused = false
         }
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-            val list = viewBind.listView
-            val location = IntArray(2)
-            list.getLocationOnScreen(location)
-            val bounds = Rect(location[0], location[1], location[0] + list.width, location[1] + list.height)
-            val density = resources.displayMetrics.density
-            val inside = list.isShown && bounds.contains(event.rawX.toInt(), event.rawY.toInt())
-            val edgeDistance = minOf(event.rawX - bounds.left, bounds.right - event.rawX) / density
-            // Leave the very outer system-back gesture area untouched.
-            if (appPreferences.READER_ANALOG_SCROLL_ENABLED.value &&
-                !viewModel.state.showReaderInfo.value &&
-                !appPreferences.READER_SELECTABLE_TEXT.value &&
-                readingScrollAllowed() && inside && edgeDistance in 24f..64f) {
-                analogGesture = true
-                analogPointer = event.getPointerId(0)
-                analogStartY = event.y
-                analogY = event.y
-                analogHeld = false
-                analogCancelled = false
-                analogJob?.cancel()
-                analogJob = lifecycleScope.launch {
-                    delay(250L)
-                    if (!analogGesture || analogCancelled) return@launch
-                    analogHeld = true
-                    val motion = ReaderScrollMotion()
-                    while (isActive && analogGesture && !analogCancelled &&
-                        appPreferences.READER_ANALOG_SCROLL_ENABLED.value && readingScrollAllowed()) {
-                        val frame = awaitReaderFrame()
-                        if (!analogGesture || analogCancelled || !readingScrollAllowed()) break
-                        if (nativeScrollInProgress()) {
-                            motion.reset()
-                            continue
-                        }
-                        val speed = analogScrollSpeed((analogStartY - analogY) / density) * density
-                        scrollReaderBy(motion.advance(frame, speed), manual = true)
-                    }
-                }
-                return true
-            }
-        }
-        if (!analogGesture) return super.dispatchTouchEvent(event)
-        when (event.actionMasked) {
-            MotionEvent.ACTION_MOVE -> {
-                val index = event.findPointerIndex(analogPointer)
-                if (index >= 0) analogY = event.getY(index)
-            }
-            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_POINTER_UP -> {
-                analogCancelled = true
-                analogJob?.cancel()
-            }
-            MotionEvent.ACTION_UP -> {
-                val tap = !analogHeld && !analogCancelled &&
-                    kotlin.math.abs(event.y - analogStartY) < 12f * resources.displayMetrics.density
-                cancelAnalogGesture()
-                if (tap) {
-                    val linePx = appPreferences.READER_FONT_SIZE.value *
-                        appPreferences.READER_LINE_HEIGHT.value * resources.displayMetrics.scaledDensity
-                    if (readingScrollAllowed()) {
-                        userHasScrolled = true
-                        // Use ListView's native vsync-driven animation for short steps.
-                        viewBind.listView.smoothScrollBy((linePx * 3f).toInt().coerceAtLeast(1), 180)
-                    }
-                }
-                updateScrollBookkeeping(force = true)
-            }
-            MotionEvent.ACTION_CANCEL -> cancelAnalogGesture()
-        }
-        return true
-    }
-
-    private fun cancelAnalogGesture() {
-        analogJob?.cancel()
-        analogJob = null
-        analogGesture = false
-        analogPointer = -1
+        return super.dispatchTouchEvent(event)
     }
 
     override fun onPause() {
         // Автопрокрутка не должна двигать список, пока Activity не на экране.
         autoScrollPaused = true
-        cancelAnalogGesture()
         updateCurrentReadingPosSavingState(
             firstVisibleItemIndex = viewAdapter.listView.fromPositionToIndex(
                 viewBind.listView.firstVisiblePosition

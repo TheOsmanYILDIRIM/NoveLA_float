@@ -13,7 +13,6 @@ dependencies {
     implementation(projects.strings)
     implementation(projects.networking)
     implementation(projects.navigation)
-    implementation(projects.tooling.textTranslator.domain)
 
     implementation(libs.material)
     implementation(libs.androidx.lifecycle.livedata.ktx)

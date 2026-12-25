@@ -1,0 +1,114 @@
+name: Novel-only cleanup validation
+
+on:
+  push:
+    branches:
+      - refactor/novel-only
+    paths-ignore:
+      - '**.md'
+      - 'screenshots/**'
+      - '.github/dependabot.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: novel-only-validation
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build nightly APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone repo
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Set up JDK environment
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: 21
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6.3.0
+
+      - name: Setup APK signing
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          ALIAS: ${{ secrets.ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo -n "$SIGNING_KEY" | base64 -d > app/storeFile.jks
+          echo storeFile=storeFile.jks          > custom.properties
+          echo storePassword="$KEY_STORE_PASSWORD" >> custom.properties
+          echo keyAlias="$ALIAS"    >> custom.properties
+          echo keyPassword="$KEY_PASSWORD" >> custom.properties
+
+      - name: Remove local Java home from gradle.properties
+        run: sed -i '/org\.gradle\.java\.home/d' gradle.properties
+
+      - name: Test regex import and reader replacement
+        run: ./gradlew :core:testDebugUnitTest --tests 'my.noveldokusha.core.models.RegexRuleBatchTest' --tests 'my.noveldokusha.core.appPreferences.PortableSettingsBackupTest' :features:reader:testDebugUnitTest --tests 'my.noveldokusha.features.reader.tools.ApplyUserRegexRulesTest' --tests 'my.noveldokusha.features.reader.ReaderScrollMotionTest' -PlocalPropertiesFilePath=custom.properties
+
+      - name: Test narrator gain and TTS calibration
+        run: ./gradlew :tooling:text_to_speech:testDebugUnitTest --tests 'my.noveldokusha.text_to_speech.TextToSpeechManagerCalibrationTest' -PlocalPropertiesFilePath=custom.properties
+
+      - name: Build release APK
+        run: |
+          ./gradlew assembleRelease -PlocalPropertiesFilePath=custom.properties
+          mkdir -p release-artifacts
+          find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -exec cp {} release-artifacts/ \;
+          if [ -f app/build/outputs/mapping/release/mapping.txt ]; then
+            gzip -9 -c app/build/outputs/mapping/release/mapping.txt > "release-artifacts/mapping-$(git rev-parse --short HEAD).txt.gz"
+          fi
+      - name: Build clone update APK
+        run: |
+          ./gradlew assembleRelease -PcloneBuild -PlocalPropertiesFilePath=custom.properties
+          find app/build/outputs/apk/release -maxdepth 1 -name 'NoveLA_Clone*.apk' -exec cp {} release-artifacts/ \;
+          apk=$(find release-artifacts -maxdepth 1 -name 'NoveLA_Clone*.apk' -print -quit)
+          test -n "$apk"
+          tools=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
+          "$tools/aapt" dump badging "$apk" | grep -E "^package: name='my.novela.clone' versionCode='[0-9]+'"
+          code=$("$tools/aapt" dump badging "$apk" | sed -n "s/^package: name='my.novela.clone' versionCode='\([0-9]*\)'.*/\1/p")
+          test "$code" -gt 39035
+          "$tools/apksigner" verify --print-certs "$apk"
+          original=$(find release-artifacts -maxdepth 1 -name 'NoveLA_v*.apk' -print -quit)
+          test -n "$original"
+          # Build-tools versions label the signer differently (Signer #1 or V2 Signer).
+          # Compare only the verified SHA-256 digest, never an empty result.
+          certificate_digest() {
+            local report digest
+            report=$("$tools/apksigner" verify --print-certs "$1") || return 1
+            digest=$(printf '%s\n' "$report" | awk '/certificate SHA-256 digest:/ {print tolower($NF)}' | sort -u)
+            if ! [[ "$digest" =~ ^[0-9a-f]{64}$ ]]; then
+              echo "Expected exactly one verified signer certificate digest" >&2
+              return 1
+            fi
+            printf '%s\n' "$digest"
+          }
+          clone_cert=$(certificate_digest "$apk")
+          original_cert=$(certificate_digest "$original")
+          echo "Clone signer SHA-256: $clone_cert"
+          echo "Original signer SHA-256: $original_cert"
+          test "$clone_cert" = "$original_cert"
+
+      - name: Audit remaining manga and video integration points
+        run: |
+          git grep -nE 'MangaReaderActivity|VideoPlayerActivity|VideoDownloadManager|VideoDownloadService|VideoRepository|AppLocalMangaSource|media3\.|subsampling.scale.image' -- '*.kt' '*.kts' '*.xml' | grep -vE '/(manga|video)/' > media-integration.txt || true
+          cat media-integration.txt
+          git grep -nE 'RecessedTextView|analogScrollSpeed|NovelaTranslateBridge|PAGE_TRANSLATOR_JS' -- '*.kt' '*.xml' > removed-feature-references.txt || true
+          test ! -s removed-feature-references.txt
+          ls -l release-artifacts/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: novel-only-validation
+          path: |
+            release-artifacts/
+            media-integration.txt
+            removed-feature-references.txt
+          if-no-files-found: error

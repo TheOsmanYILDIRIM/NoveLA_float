@@ -87,8 +87,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionOnScreen
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,7 +95,6 @@ import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 import my.noveldokusha.core.appPreferences.AppPreferences
 import my.noveldokusha.coreui.theme.AppTheme
 import my.noveldokusha.coreui.theme.DarkMode
@@ -147,10 +144,6 @@ internal fun ReaderScreen(
     onTextItalicChange: (Boolean) -> Unit,
     onTextUnderlineChange: (Boolean) -> Unit,
     onTextShadowChange: (Boolean) -> Unit,
-    onTextEngravedChange: (Boolean) -> Unit,
-    onEngravingEngineChange: (String) -> Unit,
-    onEngravingIntensityChange: (Float) -> Unit,
-    onEngravingTransparencyChange: (Float) -> Unit,
     onTextSmoothChange: (Boolean) -> Unit,
     onMarginLeftChange: (Float) -> Unit,
     onMarginRightChange: (Float) -> Unit,
@@ -167,7 +160,6 @@ internal fun ReaderScreen(
     onManualHighlightStart: () -> Unit = {},
     manualHighlightInitialPosition: Pair<Float, Float>? = null,
     onManualHighlightPositionChange: (Float, Float) -> Unit = { _, _ -> },
-    onBackgroundBoundsChanged: (Int, Int, Int, Int) -> Unit = { _, _, _, _ -> },
     readerContent: @Composable (paddingValues: PaddingValues) -> Unit,
 ) {
     val showReaderInfo by state.showReaderInfo
@@ -204,14 +196,6 @@ internal fun ReaderScreen(
         modifier = Modifier
             .fillMaxSize()
             .onSizeChanged { readerAreaSize = it }
-            .onGloballyPositioned { coordinates ->
-                // Exactly the Box that contains the background AsyncImage.
-                val origin = coordinates.positionOnScreen()
-                onBackgroundBoundsChanged(
-                    origin.x.roundToInt(), origin.y.roundToInt(),
-                    coordinates.size.width, coordinates.size.height
-                )
-            }
     ) {
         // Слой фона читалки: градиентный пресет или импортированная картинка под прозрачным Scaffold.
         val bgLayer = backgroundLayer(state.settings.style.readerBackground.value)
@@ -253,8 +237,6 @@ internal fun ReaderScreen(
                         // и видимость панели скорости живут на одном префе.
                         val autoscrollOn by appPreferences.READER_AUTOSCROLL_ENABLED.flow()
                             .collectAsState(initial = appPreferences.READER_AUTOSCROLL_ENABLED.value)
-                        val analogOn by appPreferences.READER_ANALOG_SCROLL_ENABLED.flow()
-                            .collectAsState(initial = appPreferences.READER_ANALOG_SCROLL_ENABLED.value)
                         val speed by appPreferences.READER_AUTOSCROLL_SPEED.flow()
                             .collectAsState(initial = appPreferences.READER_AUTOSCROLL_SPEED.value)
 
@@ -307,7 +289,6 @@ internal fun ReaderScreen(
                                 // скорости под тулбаром появляется/исчезает сама.
                                 IconButton(
                                     onClick = {
-                                        if (!autoscrollOn) appPreferences.READER_ANALOG_SCROLL_ENABLED.value = false
                                         appPreferences.READER_AUTOSCROLL_ENABLED.value = !autoscrollOn
                                     },
                                     modifier = Modifier.size(36.dp),
@@ -323,12 +304,6 @@ internal fun ReaderScreen(
                         )
                         HorizontalDivider()
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            TextButton(onClick = {
-                                if (!analogOn) appPreferences.READER_AUTOSCROLL_ENABLED.value = false
-                                appPreferences.READER_ANALOG_SCROLL_ENABLED.value = !analogOn
-                            }) {
-                                Text(stringResource(if (analogOn) R.string.reader_analog_scroll_on else R.string.reader_analog_scroll_off))
-                            }
                             if (state.settings.textToSpeech.isThereActiveItem.value || state.settings.textToSpeech.isPlaying.value) {
                                 TextButton(onClick = state.settings.textToSpeech.endSession) {
                                     Text(stringResource(R.string.reader_end_tts))
@@ -409,10 +384,6 @@ internal fun ReaderScreen(
                         onTextItalicChange = onTextItalicChange,
                         onTextUnderlineChange = onTextUnderlineChange,
                         onTextShadowChange = onTextShadowChange,
-                         onTextEngravedChange = onTextEngravedChange,
-                         onEngravingEngineChange = onEngravingEngineChange,
-                         onEngravingIntensityChange = onEngravingIntensityChange,
-                         onEngravingTransparencyChange = onEngravingTransparencyChange,
                         onTextSmoothChange = onTextSmoothChange,
                         onMarginLeftChange = onMarginLeftChange,
                         onMarginRightChange = onMarginRightChange,
@@ -850,10 +821,6 @@ private fun ViewsPreview(
         textItalic = remember { mutableStateOf(false) },
         textUnderline = remember { mutableStateOf(false) },
         textShadow = remember { mutableStateOf(false) },
-         textEngraved = remember { mutableStateOf(false) },
-         engravingEngine = remember { mutableStateOf("baked") },
-         engravingIntensity = remember { mutableFloatStateOf(50f) },
-         engravingTransparency = remember { mutableFloatStateOf(100f) },
         textSmooth = remember { mutableStateOf(true) },
         marginLeft = remember { mutableFloatStateOf(16f) },
         marginRight = remember { mutableFloatStateOf(16f) },
@@ -927,10 +894,6 @@ private fun ViewsPreview(
                 onTextItalicChange = {},
                 onTextUnderlineChange = {},
                 onTextShadowChange = {},
-                 onTextEngravedChange = {},
-                 onEngravingEngineChange = {},
-                  onEngravingIntensityChange = {},
-                 onEngravingTransparencyChange = {},
                 onTextSmoothChange = {},
                 onMarginLeftChange = {},
                 onMarginRightChange = {},
