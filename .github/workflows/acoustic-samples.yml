@@ -1,0 +1,125 @@
+name: Acoustic music samples
+on:
+  push:
+    branches: [research/music-samples]
+    paths: ['.github/workflows/acoustic-samples.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Install sample-based renderer
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fluidsynth musescore-general-soundfont-lossless ffmpeg
+          python -m pip install pretty_midi scipy numpy
+      - name: Fetch public-domain human compositions
+        run: |
+          curl -fL --retry 3 'https://www.mutopiaproject.org/ftp/SatieE/gymnopedie_1/gymnopedie_1.mid' -o satie.mid
+          curl -fL --retry 3 'https://www.mutopiaproject.org/ftp/BachJS/BWV1031/bach_siciliano_bmv_1031/bach_siciliano_bmv_1031.mid' -o siciliano.mid
+          sha256sum *.mid
+      - name: Render and mix three samples
+        run: |
+          python - <<'PY'
+          import os, subprocess as sp, pathlib, copy, math
+          import numpy as np
+          from scipy.io import wavfile
+          import pretty_midi as pm
+          from pathlib import Path
+          out=Path("samples"); out.mkdir()
+          tmp=Path("work"); tmp.mkdir()
+          sf_candidates=[p for p in Path("/usr/share/sounds").rglob("*.sf2") if "musescore" in p.name.lower()]
+          if not sf_candidates:
+              sf_candidates=[p for p in Path("/usr/share/sounds").rglob("*.sf2") if p.stat().st_size>150_000_000]
+          assert sf_candidates, "HQ soundfont missing"
+          sf=max(sf_candidates,key=lambda p:p.stat().st_size)
+          print("SoundFont:",sf,sf.stat().st_size)
+          SR=44100
+          def stem(name,notes,program,velocity_scale=1):
+              assert notes, name
+              mid=pm.PrettyMIDI(resolution=960)
+              inst=pm.Instrument(program)
+              for n in notes:
+                  n=copy.copy(n); n.velocity=max(1,min(127,round(n.velocity*velocity_scale)))
+                  inst.notes.append(n)
+              mid.instruments.append(inst)
+              m=tmp/(name+".mid"); w=tmp/(name+".wav")
+              mid.write(str(m))
+              sp.run(["fluidsynth","-ni","-F",str(w),"-r",str(SR),"-g","0.7", "-o","synth.reverb.active=1","-o","synth.chorus.active=0",str(sf),str(m)],check=True)
+              sr,data=wavfile.read(w)
+              assert sr==SR and data.ndim==2 and data.shape[1]==2
+              assert np.issubdtype(data.dtype,np.integer)
+              x=data.astype(np.float32)/32768
+              assert np.max(abs(x))>0.0005, name+" silent"
+              print(name,"notes",len(notes),"duration",len(x)/SR,"peak",float(np.max(abs(x))))
+              return x
+          def pad(x,N):
+              return np.pad(x,((0,max(0,N-len(x))),(0,0)))[:N]
+          def export(name,x,master=True):
+              peak=float(np.max(abs(x))); assert peak>1e-5
+              if master: x=x*(0.84/peak)
+              else: assert peak<1
+              fade=min(int(SR*1.5),len(x)//4)
+              x=x.copy(); x[-fade:]*=np.linspace(1,0,fade)[:,None]
+              wav=tmp/(name+".wav")
+              wavfile.write(wav,SR,(np.clip(x,-1,1)*32767).astype(np.int16))
+              mp3=out/(name+".mp3")
+              sp.run(["ffmpeg","-hide_banner","-loglevel","error","-y","-i",str(wav),"-codec:a","libmp3lame","-b:a","192k",str(mp3)],check=True)
+              dur=float(sp.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(mp3)]))
+              assert dur>20 and mp3.stat().st_size>100000
+              print(mp3,round(dur,2),"seconds",mp3.stat().st_size,"bytes")
+          s=pm.PrettyMIDI("satie.mid")
+          notes=[n for i in s.instruments if not i.is_drum for n in i.notes]
+          assert len(notes)>80
+          export("01-satie-piano",stem("satie",notes,0,0.85))
+          b=pm.PrettyMIDI("siciliano.mid")
+          parts=[i for i in b.instruments if not i.is_drum and i.notes]
+          for i in parts: print("Part",i.name,i.program,len(i.notes))
+          assert len(parts)>=2, "Expected separate melody and accompaniment"
+          flute=next((i for i in parts if i.program==73),None)
+          if flute is None: flute=max(parts,key=lambda i:np.median([n.pitch for n in i.notes]))
+          accompaniment=[n for i in parts if i is not flute for n in i.notes]
+          assert len(flute.notes)>20 and len(accompaniment)>20
+          # Preserve the existing melody and harmony. Re-orchestrate the guitar
+          # part as piano, and derive a cello line from its lowest written notes.
+          groups={}
+          for n in accompaniment: groups.setdefault(round(n.start,3),[]).append(n)
+          bass=[]; last=-100
+          for t,g in sorted(groups.items()):
+              n=min(g,key=lambda n:n.pitch)
+              if t-last<0.38 or n.pitch>65: continue
+              k=copy.copy(n)
+              while k.pitch>57: k.pitch-=12
+              k.end=min(k.start+1.2,k.end+0.12)
+              if bass and bass[-1].end>k.start: bass[-1].end=k.start
+              bass.append(k); last=t
+          bass=[n for n in bass if n.end>n.start]
+          p=stem("piano",accompaniment,0,0.72)
+          f=stem("flute",flute.notes,73,0.80)
+          c=stem("cello",bass,42,0.76)
+          N=max(len(p),len(f),len(c)); p,f,c=[pad(x,N) for x in (p,f,c)]
+          def rms(x): return float(np.sqrt(np.mean(x*x)))
+          # Match stems by RMS so the accompaniment does not mask the melody.
+          p=p*(0.042/rms(p)); f=f*(0.040/rms(f)); c=c*(0.030/rms(c))
+          static=0.90*p+0.90*f+0.22*c
+          export("02-siciliano-chamber",static)
+          t=np.arange(N,dtype=np.float32)/max(1,N-1)
+          def smooth(a,b):
+              u=np.clip((t-a)/(b-a),0,1); return u*u*(3-2*u)
+          tension=smooth(0.18,0.43)*(1-smooth(0.65,0.90))
+          mix=p*(0.95-0.20*tension)[:,None]+f*(0.95-0.72*tension)[:,None]+c*(0.12+1.18*tension)[:,None]
+          export("03-siciliano-adaptive",mix)
+          # Aligned stems, shared gain: usable for later real-time mix tests.
+          scale=min(1,0.8/max(float(np.max(abs(x))) for x in (p,f,c)))
+          for name,x in [("stem-piano",p),("stem-flute",f),("stem-cello",c)]: export(name,x*scale,master=False)
+          Path("samples/README.txt").write_text("Human compositions; no generative music AI.\\nSatie: Gymnopedie No. 1, Mutopia-2014/12/14-37, public domain.\\nSiciliano attributed to J.S. Bach, BWV 1031, Mike Blackstock adaptation, Mutopia-2008/09/01-1535, public domain.\\nMuseScore General HQ lossless SoundFont, packaged copyright notice included.\\n01: solo piano. 02: fixed chamber mix. 03: same synchronized notes, scripted calm-to-tension-to-calm stem levels.\\nNo handpan in this test.\\n",encoding="utf-8")
+          PY
+          cp /usr/share/doc/musescore-general-soundfont-lossless/copyright samples/SOUNDFONT-LICENSE.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: acoustic-listening-samples
+          path: samples/
+          if-no-files-found: error
