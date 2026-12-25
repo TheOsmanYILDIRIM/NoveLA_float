@@ -51,8 +51,8 @@ import my.noveldokusha.coreui.theme.PreviewThemes
 import my.noveldokusha.chapterslist.R
 import my.noveldokusha.feature.local_database.ChapterWithContext
 import my.noveldokusha.feature.local_database.tables.Chapter
-import my.noveldokusha.features.reader.video.ChapterDownloadUi
-import my.noveldokusha.features.reader.video.ChapterDownloadUiState
+import my.noveldokusha.features.reader.domain.ChapterDownloadUi
+import my.noveldokusha.features.reader.domain.ChapterDownloadUiState
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalAnimationApi::class)

@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: novel-only-validation
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -97,10 +97,13 @@ jobs:
           echo "Original signer SHA-256: $original_cert"
           test "$clone_cert" = "$original_cert"
 
-      - name: Audit remaining manga and video integration points
+      - name: Audit removed media implementation and remaining compatibility references
         run: |
           git grep -nE 'MangaReaderActivity|VideoPlayerActivity|VideoDownloadManager|VideoDownloadService|VideoRepository|AppLocalMangaSource|media3\.|subsampling.scale.image' -- '*.kt' '*.kts' '*.xml' | grep -vE '/(manga|video)/' > media-integration.txt || true
           cat media-integration.txt
+          test ! -d features/reader/src/main/java/my/noveldokusha/features/reader/manga
+          test ! -d features/reader/src/main/java/my/noveldokusha/features/reader/video
+          ! grep -E 'implementation\(libs\.(media3\.|subsampling\.scale\.image\.view)' features/reader/build.gradle.kts
           git grep -nE 'RecessedTextView|analogScrollSpeed|NovelaTranslateBridge|PAGE_TRANSLATOR_JS' -- '*.kt' '*.xml' > removed-feature-references.txt || true
           test ! -s removed-feature-references.txt
           ls -l release-artifacts/*.apk

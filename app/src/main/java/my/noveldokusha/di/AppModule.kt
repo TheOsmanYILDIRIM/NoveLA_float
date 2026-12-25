@@ -19,7 +19,6 @@ import my.noveldokusha.core.OfflineVideoCleaner
 import my.noveldokusha.core.appPreferences.TranslationSettingsResolver
 import my.noveldokusha.data.TranslationSettingsResolverImpl
 import my.noveldokusha.feature.local_database.AppDatabase
-import my.noveldokusha.features.reader.video.VideoDownloadManager
 import my.noveldokusha.navigation.NavigationRoutes
 import javax.inject.Singleton
 
@@ -45,11 +44,19 @@ abstract class AppModule {
         impl: TranslationSettingsResolverImpl
     ): TranslationSettingsResolver
 
-    @Binds
-    @Singleton
-    abstract fun bindOfflineVideoCleaner(videoDownloadManager: VideoDownloadManager): OfflineVideoCleaner
-
     companion object {
+        // Legacy files are never deleted during upgrade. Only the existing explicit
+        // "clear offline video" settings action may remove this old private directory.
+        @Provides
+        @Singleton
+        fun provideOfflineVideoCleaner(@ApplicationContext context: Context): OfflineVideoCleaner =
+            object : OfflineVideoCleaner {
+                override fun removeAll() {
+                    val directory = java.io.File(context.filesDir, "video_downloads")
+                    check(!directory.exists() || directory.deleteRecursively())
+                }
+            }
+
 
         @Provides
         @Singleton

@@ -17,9 +17,5 @@ abstract class LocalSourceModule {
     @IntoSet
     internal abstract fun bindAppLocalSources(v: AppLocalSources): LocalSource
 
-    @Binds
-    @Singleton
-    @IntoSet
-    internal abstract fun bindAppLocalMangaSource(v: AppLocalMangaSource): LocalSource
 
 }

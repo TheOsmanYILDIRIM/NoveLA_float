@@ -34,10 +34,8 @@ import my.noveldokusha.data.DownloadTaskState
 import my.noveldokusha.data.EnqueueResult
 import my.noveldokusha.data.DownloaderRepository
 import my.noveldokusha.data.LocalBookImporterRepository
-import my.noveldokusha.data.VideoRepository
-import my.noveldokusha.features.reader.video.ChapterDownloadUi
-import my.noveldokusha.features.reader.video.ChapterDownloadUiState
-import my.noveldokusha.features.reader.video.VideoDownloadManager
+import my.noveldokusha.features.reader.domain.ChapterDownloadUi
+import my.noveldokusha.features.reader.domain.ChapterDownloadUiState
 import my.noveldokusha.chapterslist.R
 import my.noveldokusha.strings.R as StringsR
 import my.noveldokusha.core.AppCoroutineScope
@@ -102,8 +100,6 @@ internal class ChaptersViewModel @Inject constructor(
     private val translationManager: TranslationManager,
     private val readingHistoryDao: ReadingHistoryDao,
     private val libraryUpdatesInteractions: LibraryUpdatesInteractions,
-    private val videoDownloadManager: VideoDownloadManager,
-    private val videoRepository: VideoRepository,
     stateHandle: SavedStateHandle,
 ) : ViewModel(), ChapterStateBundle {
 
@@ -158,9 +154,6 @@ internal class ChaptersViewModel @Inject constructor(
         translatedChapterTitles = mutableStateOf(emptyMap()),
         chapterSizes = mutableStateOf(emptyMap()),
         downloadTask = mutableStateOf(null),
-        // Флаг видео-книги для UI: та же семантика, что в isVideoBook() —
-        // метка из Book.contentType, при пустой — из contentType источника.
-        isVideoBook = derivedStateOf { isVideoContentType(book.value.contentType) },
         chapterDownloads = mutableStateOf(emptyMap()),
     )
 
@@ -293,7 +286,7 @@ internal class ChaptersViewModel @Inject constructor(
 
     // Кнопка перевода метаданных: скрыта для видео- и манга-книг —
     // на их страницах переводчик описаний не используется. Тип берётся
-    // как в isVideoBook(): сохранённый contentType книги, иначе у источника.
+    // как в isUnsupportedMediaBook(): сохранённый contentType книги, иначе у источника.
     val showTranslateButton = bookUrlFlow.flatMapLatest { url ->
         appRepository.libraryBooks.getFlow(url)
     }.map { book ->
@@ -508,20 +501,12 @@ internal class ChaptersViewModel @Inject constructor(
             }
         }
 
-        // Единая карта бейджей глав (Task 14): видео (media3 — один общий
-        // опрос uiStates на все активные эпизоды) плюс текст/манга из текущей
-        // задачи книги. Свои главы фильтруем по списку: в карте media3
-        // живут загрузки всех книг процесса.
         viewModelScope.launch {
             combine(
-                videoDownloadManager.uiStates,
                 snapshotFlow { state.downloadTask.value },
                 snapshotFlow { state.chapters.associate { it.chapter.url to it.downloaded } },
-            ) { videoStates, task, downloaded ->
-                val video = videoStates.filterKeys { it in downloaded }
-                // Видео-запись главы не перезаписывается текстовой («+» справа
-                // перекрывает слева).
-                textDownloadUiStates(task, downloaded) + video
+            ) { task, downloaded ->
+                textDownloadUiStates(task, downloaded)
             }
                 .distinctUntilChanged()
                 .collect { state.chapterDownloads.value = it }
@@ -1011,13 +996,13 @@ internal class ChaptersViewModel @Inject constructor(
     private fun contentTypeOf(storedContentType: String?): String =
         storedContentType?.takeIf { it.isNotEmpty() } ?: source?.contentType.orEmpty()
 
-    private fun isVideoContentType(storedContentType: String?): Boolean =
-        contentTypeOf(storedContentType) == "video"
+    private fun isUnsupportedMediaContentType(storedContentType: String?): Boolean =
+        contentTypeOf(storedContentType) in setOf("video", "manga")
 
-    private suspend fun isVideoBook(): Boolean {
+    private suspend fun isUnsupportedMediaBook(): Boolean {
         val stored = runCatching { appRepository.libraryBooks.get(bookUrl)?.contentType }
             .getOrNull()
-        return isVideoContentType(stored)
+        return isUnsupportedMediaContentType(stored)
     }
 
     /**
@@ -1061,99 +1046,6 @@ internal class ChaptersViewModel @Inject constructor(
         return states
     }
 
-    // Видео: резолв потока через плагин → media3-очередь. Последовательно,
-    // чтобы не забивать источник сотнями параллельных запросов.
-    private suspend fun enqueueVideoDownloads(chapters: List<ChapterWithContext>) {
-        // Явное действие юзера «скачать» = он хочет качать. Глобальная пауза
-        // от предыдущей сессии или остаток после стопа не должна молча родить
-        // заявки на паузе (born-paused ветка enqueue) — снимаем её. FGS
-        // поднимется заново, это ок: скачивание только что запросили.
-        if (videoDownloadManager.isPausedAll) videoDownloadManager.resumeAll()
-        val chapterUrls = chapters.map { it.chapter.url }
-        var added = 0
-        var failed = 0
-        var skipped = 0
-        // Уже скачанные пропускаем ДО резолва — без этого каждая глава
-        // гонит лишний сетевой запрос через плагин.
-        val completed = chapterUrls
-            .filter { videoDownloadManager.completedVideo(it) != null }
-            .toSet()
-        val pending = chapters.filter { it.chapter.url !in completed }
-        // Метки, поставленные markQueued, обязаны сняться в finally для всего,
-        // что не попало в media3: иначе отмена viewModelScope (CancellationException
-        // приходит из resolve ДО тела when) или Throw из enqueue/toasty оставили бы
-        // вечный ghost-QUEUED в singleton-наборе — самовосстановления там нет.
-        val enqueued = mutableSetOf<String>()
-        // Поколение отмены фиксируем ДО разметки: «Стоп» из шторки во время
-        // цикла (resolve — сетевой запрос на каждую главу) снимает уже
-        // добавленные заявки media3, а цикл продолжал бы добавлять новые —
-        // пользователь видел бы «отменяет по 1». Сверяем поколение перед
-        // каждой главой: вышли — метки этих глав гасит finally (не попали в enqueued).
-        val generation = videoDownloadManager.cancelGeneration
-        try {
-            // Оптимистичная метка + заголовки серий — до резолва: бейдж «в очереди»
-            // появляется сразу, а не после сетевого запроса, старта сервиса и тика
-            // опроса; названия нужны уведомлениям ещё до первой заявки media3.
-            videoDownloadManager.markQueued(pending.map { it.chapter.url }.toSet())
-            videoDownloadManager.registerChapterTitles(
-                pending.associate { it.chapter.url to it.chapter.title }
-            )
-            // Тост до резолва: каждый resolve — сетевой запрос через плагин,
-            // очередь уже сформирована, ждать ради тоста весь цикл не нужно.
-            if (pending.isNotEmpty()) toasty.show(R.string.download_added_to_queue)
-
-            for (url in chapterUrls) {
-                if (url in completed) {
-                    skipped++
-                    continue
-                }
-                // Гонка со «Стопом»: до резолва...
-                if (videoDownloadManager.cancelGeneration != generation) break
-                val result = videoRepository.resolve(url)
-                // ...и после — отмена могла прийти, пока запрос летел в сеть.
-                // Тогда результат не используем: метку снимет finally, счётчики
-                // добавленных/ошибок на прерванном цикле не критичны.
-                if (videoDownloadManager.cancelGeneration != generation) break
-                when (result) {
-                    is Response.Success -> {
-                        val video = result.data.firstOrNull()
-                        if (video == null) {
-                            failed++
-                            videoDownloadManager.unmarkQueued(url)
-                            Timber.e("enqueueVideoDownloads: пустой поток для $url")
-                        } else {
-                            // Пауза новых глав во время глобальной паузы — внутри
-                            // enqueue (born-paused add / FIFO сервиса), здесь
-                            // service-старт не дёргаем.
-                            videoDownloadManager.enqueue(url, video)
-                            enqueued.add(url)
-                            added++
-                        }
-                    }
-                    is Response.Error -> {
-                        failed++
-                        videoDownloadManager.unmarkQueued(url)
-                        Timber.e(
-                            result.exception,
-                            "enqueueVideoDownloads: резолв не удался для $url: ${result.message}"
-                        )
-                    }
-                }
-            }
-        } finally {
-            // Штатное завершение: enqueue-нутые остались в enqueued → их метки
-            // гаснут через active/states на следующем тике, без фликера.
-            // Completed не трогаем — markQueued их не помечал. unmarkQueued по
-            // отсутствующему ключу — no-op, дубль с ветками failed безвреден.
-            for (url in chapterUrls) {
-                if (url !in completed && url !in enqueued) videoDownloadManager.unmarkQueued(url)
-            }
-        }
-        Timber.d("enqueueVideoDownloads: added=$added failed=$failed skipped=$skipped")
-        // «Добавлено в очередь» уже показано до резолва — здесь только ошибки;
-        // всё скачано (added=0, failed=0) — молчим, как и раньше.
-        if (failed > 0) toasty.show(R.string.download_error)
-    }
 
     fun downloadNext100Chapters() {
         if (state.isLocalSource.value) return
@@ -1166,10 +1058,7 @@ internal class ChaptersViewModel @Inject constructor(
         }
         val chapterUrls = nextChapters.map { it.chapter.url }
         viewModelScope.launch {
-            if (isVideoBook()) {
-                enqueueVideoDownloads(nextChapters)
-                return@launch
-            }
+            if (isUnsupportedMediaBook()) { toasty.show("Bu içerik türü artık desteklenmiyor."); return@launch }
             when (val result = downloadManager.enqueue(
                 bookTitle = bookTitle,
                 bookUrl = bookUrl,
@@ -1189,10 +1078,7 @@ internal class ChaptersViewModel @Inject constructor(
         val allChapters = state.chapters.toList().sortedBy { it.chapter.position }
         val chapterUrls = allChapters.map { it.chapter.url }
         viewModelScope.launch {
-            if (isVideoBook()) {
-                enqueueVideoDownloads(allChapters)
-                return@launch
-            }
+            if (isUnsupportedMediaBook()) { toasty.show("Bu içerik türü artık desteklenmiyor."); return@launch }
             when (val result = downloadManager.enqueue(
                 bookTitle = bookTitle,
                 bookUrl = bookUrl,
@@ -1217,10 +1103,7 @@ internal class ChaptersViewModel @Inject constructor(
 
         val chapterUrls = sortedChapters.map { it.chapter.url }
         viewModelScope.launch {
-            if (isVideoBook()) {
-                enqueueVideoDownloads(sortedChapters)
-                return@launch
-            }
+            if (isUnsupportedMediaBook()) { toasty.show("Bu içerik türü artık desteklenmiyor."); return@launch }
             when (val result = downloadManager.enqueue(
                 bookTitle = bookTitle,
                 bookUrl = bookUrl,
@@ -1257,7 +1140,7 @@ internal class ChaptersViewModel @Inject constructor(
         viewModelScope.launch {
             // Перевод видео не применяется — guard из Task 12 остаётся,
             // но с корректным текстом после появления media3-скачивания.
-            if (isVideoBook()) {
+            if (isUnsupportedMediaBook()) {
                 toasty.show(R.string.video_translate_unavailable)
                 return@launch
             }
@@ -1280,11 +1163,7 @@ internal class ChaptersViewModel @Inject constructor(
         if (state.isLocalSource.value) return
         val list = state.selectedChaptersUrl.toList()
         appScope.launch {
-            // Видео: снимаем media3-загрузку (индекс + файлы в кэше).
-            if (isVideoBook()) {
-                list.forEach { videoDownloadManager.remove(it.first) }
-                return@launch
-            }
+            if (isUnsupportedMediaBook()) return@launch
             appRepository.chapterBody.removeRows(list.map { it.first })
         }
     }
@@ -1349,10 +1228,7 @@ internal class ChaptersViewModel @Inject constructor(
     fun onChapterDownload(chapter: ChapterWithContext) {
         if (state.isLocalSource.value) return
         viewModelScope.launch {
-            if (isVideoBook()) {
-                enqueueVideoDownloads(listOf(chapter))
-                return@launch
-            }
+            if (isUnsupportedMediaBook()) { toasty.show("Bu içerik türü artık desteklenmiyor."); return@launch }
             when (downloadManager.enqueue(
                 bookTitle = bookTitle,
                 bookUrl = bookUrl,
@@ -1372,15 +1248,13 @@ internal class ChaptersViewModel @Inject constructor(
     // DownloadManager не поддерживает, так и задумано).
     fun onPauseChapterDownload(chapter: ChapterWithContext) {
         viewModelScope.launch {
-            if (isVideoBook()) videoDownloadManager.pause(chapter.chapter.url)
-            else downloadManager.pause(bookUrl)
+            if (!isUnsupportedMediaBook()) downloadManager.pause(bookUrl)
         }
     }
 
     fun onResumeChapterDownload(chapter: ChapterWithContext) {
         viewModelScope.launch {
-            if (isVideoBook()) videoDownloadManager.resume(chapter.chapter.url)
-            else downloadManager.resume(bookUrl)
+            if (!isUnsupportedMediaBook()) downloadManager.resume(bookUrl)
         }
     }
 
@@ -1390,8 +1264,7 @@ internal class ChaptersViewModel @Inject constructor(
     // не существует, так и задумано.
     fun onCancelChapterDownload(chapter: ChapterWithContext) {
         viewModelScope.launch {
-            if (isVideoBook()) videoDownloadManager.remove(chapter.chapter.url)
-            else downloadManager.cancel(bookUrl)
+            if (!isUnsupportedMediaBook()) downloadManager.cancel(bookUrl)
         }
     }
 

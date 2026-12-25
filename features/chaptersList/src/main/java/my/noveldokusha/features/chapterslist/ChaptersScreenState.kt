@@ -9,7 +9,7 @@ import my.noveldokusha.core.appPreferences.TernaryState
 import my.noveldokusha.data.DownloadTaskState
 import my.noveldokusha.feature.local_database.ChapterWithContext
 import my.noveldokusha.feature.local_database.tables.Book
-import my.noveldokusha.features.reader.video.ChapterDownloadUi
+import my.noveldokusha.features.reader.domain.ChapterDownloadUi
 
 internal data class ChaptersScreenState(
     val book: State<BookState>,
@@ -28,9 +28,6 @@ internal data class ChaptersScreenState(
     val translatedChapterTitles: MutableState<Map<String, String>>,
     val chapterSizes: MutableState<Map<String, ChapterSize>>,
     val downloadTask: MutableState<DownloadTaskState?>,
-    // Видео-книга (media3): «X» отмены в строке главы имеет смысл только у неё —
-    // у текста/манги отмена снимает всю задачу книги, а не одну главу.
-    val isVideoBook: State<Boolean>,
     // Статусы загрузок глав (видео media3 + текст/манга): chapterUrl → бейдж.
     val chapterDownloads: MutableState<Map<String, ChapterDownloadUi>>,
 ) {

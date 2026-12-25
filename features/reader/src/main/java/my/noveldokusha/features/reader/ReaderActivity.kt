@@ -79,8 +79,6 @@ import my.noveldokusha.features.reader.domain.ReaderItemAdapter
 import my.noveldokusha.features.reader.domain.ReaderState
 import my.noveldokusha.features.reader.domain.indexOfReaderItem
 import my.noveldokusha.features.reader.features.ReaderTextToSpeech
-import my.noveldokusha.features.reader.manga.MangaReaderActivity
-import my.noveldokusha.features.reader.video.VideoPlayerActivity
 import my.noveldokusha.features.reader.manager.ReaderManager
 import my.noveldokusha.features.reader.services.NarratorMediaControlsService
 import my.noveldokusha.features.reader.tools.BackgroundImageLoader
@@ -347,16 +345,8 @@ class ReaderActivity : BaseActivity() {
         when (readerType) {
             ReaderType.NOVEL -> initNovelReader(bookUrl, chapterUrl)
 
-            ReaderType.MANGA -> {
-                Timber.d("ReaderStart: redirecting to MangaReaderActivity bookUrl=$bookUrl chapterUrl=$chapterUrl")
-                MangaReaderActivity.start(this, bookUrl, chapterUrl)
-                finish()
-                return
-            }
-
-            ReaderType.VIDEO -> {
-                Timber.d("ReaderStart: redirecting to VideoPlayerActivity bookUrl=$bookUrl chapterUrl=$chapterUrl")
-                VideoPlayerActivity.start(this, bookUrl, chapterUrl)
+            ReaderType.MANGA, ReaderType.VIDEO -> {
+                android.widget.Toast.makeText(this, "Bu içerik türü artık desteklenmiyor.", android.widget.Toast.LENGTH_SHORT).show()
                 finish()
                 return
             }
