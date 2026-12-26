@@ -146,7 +146,7 @@ internal object ReaderTextContrast {
     }
 
     private fun backgroundColor(background: String, wallpaper: Bitmap?, darkFallback: Boolean): Int {
-        ReaderPalette.decode(background)?.let { return it.base }
+        ReaderPalette.decode(background)?.let { return it.contrastBase() }
         val preset = ReaderBackgroundPresets.firstOrNull { it.id == background }
         if (preset != null) return preset.colors[preset.colors.size / 2].toArgb()
         if (BackgroundImageLoader.isImported(background) && wallpaper != null &&

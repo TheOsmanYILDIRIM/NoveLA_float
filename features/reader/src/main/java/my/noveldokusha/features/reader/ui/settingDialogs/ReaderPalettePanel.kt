@@ -1,5 +1,8 @@
 package my.noveldokusha.features.reader.ui.settingDialogs
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +17,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
@@ -49,6 +55,7 @@ internal fun ReaderPalettePanel(
     onTextColor: (String)->Unit,
     onContrastMode: (Boolean)->Unit,
     onOffset: (Float)->Unit,
+    onApplyHighlight: (String)->Unit = {},
 ) {
     val fallback = MaterialTheme.colorScheme.background.toArgb()
     val previous = ReaderPalette.decode(background)
@@ -60,17 +67,22 @@ internal fun ReaderPalettePanel(
     var target by remember { mutableIntStateOf(0) }
     fun commit(palette: ReaderPalette) { draft = palette; onBackground(palette.encode()) }
     val showOriginalImage = BackgroundImageLoader.isImported(background) && draft == initial
-    val previewInk = if (contrastMode) paletteContrast(draft.base,contrast) else ink
+    val showOriginalPreset = preset != null && draft == initial
+    val previewInk = if (contrastMode) paletteContrast(draft.contrastBase(),contrast) else ink
 
     Column(Modifier.padding(horizontal=12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.fillMaxWidth().height(94.dp).clip(RoundedCornerShape(14.dp))
-            .readerPaletteBackground(draft)) {
+        val previewBackground = if (showOriginalPreset && preset != null)
+            Modifier.background(Brush.verticalGradient(preset.colors)) else Modifier.readerPaletteBackground(draft)
+        Box(Modifier.fillMaxWidth().height(if(section == -1) 54.dp else 86.dp).clip(RoundedCornerShape(12.dp))
+            .then(previewBackground)) {
             if (showOriginalImage) AsyncImage(model=BackgroundImageLoader.resolveFile(background),
                 contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
             Column(Modifier.align(Alignment.CenterStart).padding(horizontal=16.dp)) {
                 Text("Bir yolculuğun başlangıcı", color=Color(previewInk),fontSize=15.sp)
-                Spacer(Modifier.height(5.dp))
-                Text("Rüzgâr, uzak tepelerin arasından\nsessizce geçip gitti.",color=Color(previewInk),fontSize=13.sp)
+                if(section != -1) {
+                    Spacer(Modifier.height(5.dp))
+                    Text("Rüzgâr, uzak tepelerin arasından\nsessizce geçip gitti.",color=Color(previewInk),fontSize=13.sp)
+                }
             }
         }
         if (section==0) {
@@ -94,7 +106,10 @@ internal fun ReaderPalettePanel(
                 },onCommit={
                     if(target==1) onTextColor(paletteHex(ink)) else commit(draft)
                 })
-                if (target==2) TextButton(onClick={commit(draft.copy(accent=null))}) { Text("Otomatik vurgu") }
+                if (target==2) Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick={commit(draft.copy(accent=null))}) { Text("Otomatik") }
+                    TextButton(onClick={onApplyHighlight(paletteHex(draft.effectiveAccent()))}) { Text("TTS'ye uygula") }
+                }
             }
             if (target==0) LazyRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 items(quickColors){c->
@@ -156,13 +171,16 @@ private fun HsvPalettePicker(color:Int,onPreview:(Int)->Unit,onCommit:()->Unit) 
     var sat by remember { mutableFloatStateOf(0f) }
     var brightness by remember { mutableFloatStateOf(0f) }
     var last by remember { mutableIntStateOf(0) }
+    var fine by remember { mutableStateOf(false) }
+    val commitLatest by rememberUpdatedState(onCommit)
+    val previewLatest by rememberUpdatedState(onPreview)
     LaunchedEffect(color) {
         if(color!=last){
             android.graphics.Color.colorToHSV(color,hsv)
             hue=hsv[0];sat=hsv[1];brightness=hsv[2];last=color
         }
     }
-    fun update(){ val result=Color.hsv(hue.coerceIn(0f,359.999f),sat,brightness).toArgb();last=result;onPreview(result) }
+    fun update(){ val result=Color.hsv(hue.coerceIn(0f,359.999f),sat,brightness).toArgb();last=result;previewLatest(result) }
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
         Box(Modifier.size(42.dp).clip(RoundedCornerShape(10.dp)).background(Color(color))
             .border(1.dp,MaterialTheme.colorScheme.outline,RoundedCornerShape(10.dp)))
@@ -170,9 +188,43 @@ private fun HsvPalettePicker(color:Int,onPreview:(Int)->Unit,onCommit:()->Unit) 
             modifier=Modifier.weight(1f),isError=hex.isNotEmpty()&&parsePaletteHex(hex)==null)
         TextButton(enabled=parsePaletteHex(hex)!=null,onClick={parsePaletteHex(hex)?.let{onPreview(it);onCommit()}}){Text("Uygula")}
     }
-    Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(6.dp)).background(
+    Box(Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(10.dp))
+        .background(Brush.horizontalGradient(listOf(Color.White,Color.hsv(hue.coerceIn(0f,359.999f),1f,1f))))
+        .semantics { contentDescription = "Renk alanı; doygunluk ve parlaklık" }
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed=false)
+                fun select(position: Offset) {
+                    sat=(position.x/size.width.coerceAtLeast(1)).coerceIn(0f,1f)
+                    brightness=(1f-position.y/size.height.coerceAtLeast(1)).coerceIn(0f,1f)
+                    update()
+                }
+                select(down.position)
+                down.consume()
+                while(true) {
+                    val event=awaitPointerEvent()
+                    val change=event.changes.firstOrNull{it.id==down.id} ?: break
+                    select(change.position)
+                    change.consume()
+                    if(!change.pressed) break
+                }
+                commitLatest()
+            }
+        }) {
+        Canvas(Modifier.fillMaxSize()) {
+            drawRect(Brush.verticalGradient(listOf(Color.Transparent,Color.Black)))
+            val pos=Offset((sat*size.width).coerceIn(8f,(size.width-8f).coerceAtLeast(8f)),
+                ((1f-brightness)*size.height).coerceIn(8f,(size.height-8f).coerceAtLeast(8f)))
+            drawCircle(Color.Black,8f,pos,style=Stroke(4f))
+            drawCircle(Color.White,8f,pos,style=Stroke(2f))
+        }
+    }
+    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)).background(
         Brush.horizontalGradient((0..6).map{Color.hsv((it%6)*60f,1f,1f)})))
     PaletteSlider("Renk tonu",hue,0f..359.999f,{hue=it;update()},onCommit)
-    PaletteSlider("Doygunluk",sat*100,0f..100f,{sat=it/100;update()},onCommit)
-    PaletteSlider("Parlaklık",brightness*100,0f..100f,{brightness=it/100;update()},onCommit)
+    TextButton(onClick={fine=!fine}) { Text(if(fine) "Hassas ayarı gizle" else "Hassas ayar") }
+    if(fine) {
+        PaletteSlider("Doygunluk",sat*100,0f..100f,{sat=it/100;update()},onCommit)
+        PaletteSlider("Parlaklık",brightness*100,0f..100f,{brightness=it/100;update()},onCommit)
+    }
 }

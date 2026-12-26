@@ -80,6 +80,13 @@ private fun relativeLuminance(color: Int): Double {
 internal fun readableInk(base: Int): Int =
     if (relativeLuminance(base) > .179) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
 
+/** Representative color over the central reading region; no per-row pixel sampling. */
+internal fun ReaderPalette.contrastBase(): Int = when(effect) {
+    PaletteEffect.MULTI -> blendPalette(base,secondary,strength.coerceIn(0,100)/200f)
+    PaletteEffect.RADIAL -> blendPalette(base,0xFFFFFFFF.toInt(),strength.coerceIn(0,100)/1000f)
+    else -> base
+}
+
 internal fun ReaderPalette.effectiveAccent(): Int =
     accent ?: blendPalette(base, readableInk(base), .68f)
 

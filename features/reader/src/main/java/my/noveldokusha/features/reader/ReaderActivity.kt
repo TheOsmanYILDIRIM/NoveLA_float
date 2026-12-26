@@ -87,6 +87,9 @@ import my.noveldokusha.features.reader.ui.ReaderScreen
 import my.noveldokusha.features.reader.ui.ReaderTextContrast
 import my.noveldokusha.features.reader.ui.ReaderPalette
 import my.noveldokusha.features.reader.ui.readerColors
+import my.noveldokusha.features.reader.ui.paletteHex
+import my.noveldokusha.features.reader.ui.readableInk
+import my.noveldokusha.features.reader.ui.contrastBase
 import my.noveldokusha.features.reader.ui.ReaderScreenState
 import my.noveldokusha.features.reader.ui.ReaderViewHandlersActions
 import my.noveldokusha.navigation.NavigationRoutes
@@ -238,7 +241,7 @@ class ReaderActivity : BaseActivity() {
                 currentTtsHighlightColor = { appPreferences.TTS_HIGHLIGHT_COLOR.value },
                 currentTextColor = {
                     if (appPreferences.READER_TEXT_COLOR_MODE.value == "contrast") contrastTextColor
-                    else appPreferences.READER_TEXT_COLOR.value
+                    else appPreferences.READER_TEXT_COLOR.value.ifBlank { paletteDefaultTextColor }
                 },
                 currentSpokenWordRange = { viewModel.readerSpeaker.state.spokenWordRange.value },
                 currentManualHighlight = { viewModel.state.settings.manualHighlight.highlightedItem.value },
@@ -268,6 +271,7 @@ class ReaderActivity : BaseActivity() {
     // Old references stay valid until recycled ListView rows have been rebound.
     private var contrastWallpaper: Bitmap? = null
     private var contrastTextColor: String = ""
+    private var paletteDefaultTextColor: String = ""
 
     private val backPressedCallback = object : OnBackPressedCallback(true) {
         override fun handleOnBackPressed() {
@@ -291,6 +295,8 @@ class ReaderActivity : BaseActivity() {
             "LIGHT" -> false
             else -> ReaderTextContrast.isDark(this)
         }
+        paletteDefaultTextColor = ReaderPalette.decode(appPreferences.READER_BACKGROUND_IMAGE.value)
+            ?.let { paletteHex(readableInk(it.contrastBase())) }.orEmpty()
         contrastTextColor = ReaderTextContrast.color(
             background = appPreferences.READER_BACKGROUND_IMAGE.value,
             offset = appPreferences.READER_TEXT_CONTRAST_OFFSET.value,

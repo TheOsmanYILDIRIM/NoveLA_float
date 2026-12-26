@@ -199,7 +199,8 @@ internal fun StyleSettingDialog(
                 ReaderPalettePanel(section,state.readerBackground.value,state.textColor.value,contrastMode,contrastOffset,
                     onBackgroundChanged,onTextColorChanged,
                     {appPreferences.READER_TEXT_COLOR_MODE.value=if(it) "contrast" else "manual"},
-                    {appPreferences.READER_TEXT_CONTRAST_OFFSET.value=it})
+                    {appPreferences.READER_TEXT_CONTRAST_OFFSET.value=it},
+                    {appPreferences.TTS_HIGHLIGHT_COLOR.value=it})
                 if(section==1){
                     TextButton(onClick={legacyBackgrounds=!legacyBackgrounds},modifier=Modifier.padding(horizontal=12.dp)){
                         Text(if(legacyBackgrounds) "Hazır zeminler ve resimler ▴" else "Hazır zeminler ve resimler ▾")
