@@ -10,6 +10,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -173,17 +176,28 @@ internal fun StyleSettingDialog(
         }
     }
     ElevatedCard(
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 12.dp)
+        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 8.dp)
     ) {
         val scrollState = rememberScrollState()
         val isScrolling by remember { derivedStateOf { scrollState.isScrollInProgress } }
         var section by rememberSaveable { mutableStateOf(0) }
         var legacyBackgrounds by rememberSaveable { mutableStateOf(false) }
-            LazyRow(contentPadding=PaddingValues(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                items(listOf("Renk","Efekt","Yazı","Profiller").withIndex().toList()){item->
-                    FilterChip(selected=section==item.index,onClick={section=item.index},label={Text(item.value)})
+        Row(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=6.dp),
+            horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+            listOf("Renk","Efekt","Yazı","Profiller").forEachIndexed { index, title ->
+                val selected = section == index
+                val shape = RoundedCornerShape(10.dp)
+                Box(Modifier.weight(1f).height(40.dp).clip(shape)
+                    .background(if(selected) MaterialTheme.colorScheme.primary.copy(alpha=.17f) else Color.Transparent)
+                    .border(1.dp,if(selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha=.45f),shape)
+                    .selectable(selected=selected,role=Role.Tab,onClick={section=index}),
+                    contentAlignment=Alignment.Center) {
+                    Text(title,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis,
+                        color=if(selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                 }
             }
+        }
             androidx.compose.runtime.LaunchedEffect(section) { scrollState.scrollTo(0) }
             Column(modifier = Modifier.padding(bottom=12.dp).verticalScroll(scrollState)) {
                 ReaderPalettePanel(section,state.readerBackground.value,state.textColor.value,contrastMode,contrastOffset,

@@ -63,7 +63,7 @@ class ReaderAppearanceVisualTest {
                             Text("Bölüm 1\n\nRüzgâr, uzak tepelerin arasından sessizce geçip gitti. Yolun sonunu henüz kimse bilmiyordu.",
                                 color=Color(paletteContrast(palette.contrastBase(),78f)),fontSize=16.sp)
                         }
-                        Box(Modifier.fillMaxWidth().heightIn(max=540.dp)) {
+                        Box(Modifier.fillMaxWidth().padding(horizontal=8.dp).heightIn(max=450.dp)) {
                             StyleSettingDialog(
                                 state=state, appPreferences=prefs, onAppearanceApplied={_,_->},
                                 onTextSizeChange={}, onLineHeightChange={}, onParagraphSpacingChange={},
@@ -99,8 +99,17 @@ class ReaderAppearanceVisualTest {
         rule.waitForIdle()
         val screenshot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
             ?: error("Native Android screenshot unavailable")
-        val directory = InstrumentationRegistry.getInstrumentation().context.filesDir
-        File(directory,"$name.jpg").outputStream().use { check(screenshot.compress(Bitmap.CompressFormat.JPEG,85,it)) }
+        val reduced = Bitmap.createScaledBitmap(screenshot, screenshot.width / 2, screenshot.height / 2, true)
+        val bytes = java.io.ByteArrayOutputStream()
+        check(reduced.compress(Bitmap.CompressFormat.JPEG,80,bytes))
+        val encoded = android.util.Base64.encodeToString(bytes.toByteArray(),android.util.Base64.NO_WRAP)
+        // Instrumentation transport avoids scoped-storage and run-as binary transfer issues.
+        encoded.chunked(3000).forEachIndexed { index, chunk ->
+            InstrumentationRegistry.getInstrumentation().sendStatus(2,android.os.Bundle().apply {
+                putString("visual_chunk","$name:$index:$chunk")
+            })
+        }
+        if(reduced !== screenshot) reduced.recycle()
         screenshot.recycle()
     }
 }

@@ -15,9 +15,21 @@ for width in 360 390; do
   adb shell am force-stop "$pkg"
   adb shell am instrument -w -r -e class my.noveldokusha.features.reader.ui.ReaderAppearanceVisualTest "$pkg/androidx.test.runner.AndroidJUnitRunner" | tee "visual/$width/instrumentation.txt"
   grep -Eq 'OK \(1 test\)' "visual/$width/instrumentation.txt"
-  for name in appearance-color appearance-effect appearance-profiles appearance-typography; do
-    adb exec-out run-as "$pkg" cat "files/$name.jpg" > "visual/$width/$name.jpg"
-    python -c 'from pathlib import Path; import sys; b=Path(sys.argv[1]).read_bytes(); assert b[:2]==bytes.fromhex("ffd8") and b[-2:]==bytes.fromhex("ffd9")' "visual/$width/$name.jpg"
-    adb shell run-as "$pkg" rm "files/$name.jpg"
-  done
+  python - "$width" <<'PY'
+import base64,re,sys
+from pathlib import Path
+folder=Path("visual")/sys.argv[1]
+log=(folder/"instrumentation.txt").read_text()
+chunks={}
+for name,index,chunk in re.findall(r"INSTRUMENTATION_STATUS: visual_chunk=(appearance-[a-z]+):(\d+):([A-Za-z0-9+/=]+)",log):
+    chunks.setdefault(name,{})[int(index)]=chunk
+for name in ("appearance-color","appearance-effect","appearance-profiles","appearance-typography"):
+    parts=chunks[name]
+    assert sorted(parts)==list(range(len(parts))),name
+    data=base64.b64decode("".join(parts[i] for i in sorted(parts)),validate=True)
+    assert data[:2]==b"\xff\xd8" and data[-2:]==b"\xff\xd9",name
+    assert len(data)>1000,name
+    (folder/(name+".jpg")).write_bytes(data)
+    print(name,len(data))
+PY
 done

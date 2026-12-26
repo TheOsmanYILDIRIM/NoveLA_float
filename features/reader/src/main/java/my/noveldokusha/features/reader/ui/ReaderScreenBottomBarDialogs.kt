@@ -69,7 +69,7 @@ internal fun ReaderScreenBottomBarDialogs(
         val maxDialogHeight = (LocalConfiguration.current.screenHeightDp * 0.6f).roundToInt().dp
         Box(
             Modifier
-                .padding(horizontal = 24.dp)
+                .padding(horizontal = if (settings.selectedSetting.value == ReaderScreenState.Settings.Type.Style) 8.dp else 24.dp)
                 .heightIn(max = maxDialogHeight)
         ) {
             AnimatedContent(targetState = settings.selectedSetting.value, label = "") { target ->

@@ -73,14 +73,13 @@ internal fun ReaderPalettePanel(
     Column(Modifier.padding(horizontal=12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
         val previewBackground = if (showOriginalPreset && preset != null)
             Modifier.background(Brush.verticalGradient(preset.colors)) else Modifier.readerPaletteBackground(draft)
-        Box(Modifier.fillMaxWidth().height(86.dp).clip(RoundedCornerShape(12.dp))
+        Box(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(12.dp))
             .then(previewBackground)) {
             if (showOriginalImage) AsyncImage(model=BackgroundImageLoader.resolveFile(background),
                 contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
             Column(Modifier.align(Alignment.CenterStart).padding(horizontal=16.dp)) {
-                Text("Bir yolculuğun başlangıcı", color=Color(previewInk),fontSize=15.sp)
-                Spacer(Modifier.height(5.dp))
-                Text("Rüzgâr, uzak tepelerin arasından\nsessizce geçip gitti.",color=Color(previewInk),fontSize=13.sp)
+                Text("Bir yolculuğun başlangıcı", color=Color(previewInk),fontSize=13.sp,maxLines=1)
+                Text("Rüzgâr, uzak tepelerin arasından sessizce geçip gitti.",color=Color(previewInk),fontSize=12.sp,maxLines=2)
             }
         }
         if (section==0) {
@@ -186,7 +185,7 @@ private fun HsvPalettePicker(color:Int,onPreview:(Int)->Unit,onCommit:()->Unit) 
             modifier=Modifier.weight(1f),isError=hex.isNotEmpty()&&parsePaletteHex(hex)==null)
         TextButton(enabled=parsePaletteHex(hex)!=null,onClick={parsePaletteHex(hex)?.let{onPreview(it);onCommit()}}){Text("Uygula")}
     }
-    Box(Modifier.fillMaxWidth().height(112.dp).clip(RoundedCornerShape(10.dp))
+    Box(Modifier.fillMaxWidth().height(88.dp).clip(RoundedCornerShape(10.dp))
         .background(Brush.horizontalGradient(listOf(Color.White,Color.hsv(hue.coerceIn(0f,359.999f),1f,1f))))
         .semantics { contentDescription = "Renk alanı; doygunluk ve parlaklık" }
         .pointerInput(Unit) {
@@ -217,9 +216,18 @@ private fun HsvPalettePicker(color:Int,onPreview:(Int)->Unit,onCommit:()->Unit) 
             drawCircle(Color.White,8f,pos,style=Stroke(2f))
         }
     }
-    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(6.dp)).background(
-        Brush.horizontalGradient((0..6).map{Color.hsv((it%6)*60f,1f,1f)})))
-    PaletteSlider("Renk tonu",hue,0f..359.999f,{hue=it;update()},onCommit)
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+        Text("Renk tonu",style=MaterialTheme.typography.labelMedium)
+        Text(hue.roundToInt().toString()+"°",style=MaterialTheme.typography.labelMedium)
+    }
+    Box(Modifier.fillMaxWidth().height(36.dp),contentAlignment=Alignment.Center) {
+        Box(Modifier.fillMaxWidth().padding(horizontal=10.dp).height(10.dp).clip(RoundedCornerShape(6.dp))
+            .background(Brush.horizontalGradient((0..6).map{Color.hsv((it%6)*60f,1f,1f)})))
+        Slider(value=hue.coerceIn(0f,359.999f),onValueChange={hue=it;update()},
+            valueRange=0f..359.999f,onValueChangeFinished=onCommit,
+            modifier=Modifier.fillMaxWidth().height(36.dp).semantics{contentDescription="Renk tonu"},
+            colors=SliderDefaults.colors(activeTrackColor=Color.Transparent,inactiveTrackColor=Color.Transparent))
+    }
     TextButton(onClick={fine=!fine}) { Text(if(fine) "Hassas ayarı gizle" else "Hassas ayar") }
     if(fine) {
         PaletteSlider("Doygunluk",sat*100,0f..100f,{sat=it/100;update()},onCommit)
