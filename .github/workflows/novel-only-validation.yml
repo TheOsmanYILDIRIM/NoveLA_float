@@ -126,3 +126,58 @@ jobs:
             removed-feature-references.txt
             apk-size-comparison.json
           if-no-files-found: error
+
+  native-appearance-visual:
+    name: Native Android appearance visual check
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6.3.0
+      - name: Enable hardware virtualization
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sed -i '/org\\.gradle\\.java\\.home/d' gradle.properties
+      - name: Render and exercise actual appearance panel
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            mkdir -p visual/360 visual/390
+            for width in 360 390; do
+              adb shell wm density 320
+              adb shell wm size "$((width * 2))x1600"
+              ./gradlew :features:reader:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=my.noveldokusha.features.reader.ui.ReaderAppearanceVisualTest
+              for name in appearance-color appearance-effect appearance-collapsed; do
+                path=$(adb shell find /sdcard/Android/data -name "$name.jpg" 2>/dev/null | tr -d '\r' | head -1)
+                test -n "$path"
+                adb pull "$path" "visual/$width/$name.jpg"
+                adb shell rm "$path"
+                test -s "visual/$width/$name.jpg"
+              done
+            done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-appearance-screenshots
+          path: visual/
+          if-no-files-found: warn
+      - name: Render evidence in job logs
+        if: always()
+        run: |
+          for file in visual/*/*.jpg; do
+            [ -s "$file" ] || continue
+            echo "VISUAL_BEGIN:$file"
+            base64 -w 0 "$file"; echo
+            echo "VISUAL_END"
+          done

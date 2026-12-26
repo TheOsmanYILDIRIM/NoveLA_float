@@ -5,6 +5,7 @@ plugins {
 
 android {
     namespace = "my.noveldokusha.reader"
+    defaultConfig { testInstrumentationRunnerArguments["clearPackageData"] = "false" }
 
     buildFeatures {
         viewBinding = true
@@ -43,6 +44,15 @@ dependencies {
 
     // Kotlin reflection for dynamic batch translator lookup
     implementation(kotlin("reflect"))
+
+    // Debug/instrumentation only: no additions to the release APK.
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.androidx.ui.test.junit4)
+    androidTestImplementation(libs.test.androidx.core.ktx)
+    androidTestImplementation(libs.test.androidx.junit.ktx)
+    androidTestImplementation(libs.test.androidx.runner)
+    androidTestUtil(libs.test.androidx.orchestrator)
 
     testImplementation(libs.test.junit)
     testImplementation(libs.test.mockito.kotlin)
