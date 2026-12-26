@@ -1,0 +1,51 @@
+name: Source-only review export
+on:
+  push:
+    branches: [export/source-review-2bb9a3c]
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 2bb9a3c8f38863c8310fbf4e88ac9ed8467c5650
+      - name: Package and validate text source only
+        run: |
+          python - <<'PY'
+          import pathlib, subprocess, zipfile, re, hashlib
+          sha=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
+          assert sha=='2bb9a3c8f38863c8310fbf4e88ac9ed8467c5650'
+          paths=subprocess.check_output(['git','ls-files','-z']).decode().split('\0')
+          allowed={'.kt','.java','.kts','.xml','.json','.toml','.properties','.pro','.md','.yml','.yaml','.sh','.py','.bat','.txt','.lua','.gradle'}
+          excluded_names={'local.properties','custom.properties','build.log','.env','google-services.json'}
+          chosen=[]
+          for name in filter(None,paths):
+              p=pathlib.PurePosixPath(name)
+              if p.name in excluded_names or any(x.lower() in {'screenshots','secrets','credentials','build','.gradle'} or x.lower().startswith(('drawable','mipmap')) for x in p.parts):
+                  continue
+              if p.suffix.lower() not in allowed and p.name not in {'LICENSE','gradlew','.gitignore'}:
+                  continue
+              data=pathlib.Path(name).read_bytes()
+              data.decode('utf-8-sig')
+              assert b'\0' not in data,name
+              chosen.append((name,data))
+          out=pathlib.Path('NoveLA-source-review-2bb9a3c.zip')
+          with zipfile.ZipFile(out,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=9) as z:
+              for name,data in chosen: z.writestr(name,data)
+              z.writestr('SOURCE_REVISION.txt',f'Repository: TheOsmanYILDIRIM/NoveLA_float\nSource branch: refactor/novel-only\nCommit: {sha}\nCode review only; image/font/binary resources, logs and signing files excluded. Not a complete build package.\n')
+          with zipfile.ZipFile(out) as z:
+              assert z.testzip() is None
+              assert len(z.namelist())==len(chosen)+1
+              assert sum(n.endswith('.kt') for n in z.namelist())==509
+              assert not any(re.search(r'\.(png|jpe?g|webp|gif|svg|ttf|otf|jar|apk|jks|keystore)$',n,re.I) for n in z.namelist())
+          print('SOURCE_FILES:',len(chosen))
+          print('ZIP_BYTES:',out.stat().st_size)
+          print('SHA256:',hashlib.sha256(out.read_bytes()).hexdigest())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NoveLA-source-review-2bb9a3c
+          path: NoveLA-source-review-2bb9a3c.zip
+          if-no-files-found: error
