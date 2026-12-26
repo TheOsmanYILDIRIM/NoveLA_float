@@ -109,6 +109,7 @@ internal sealed interface BackgroundLayer {
     data object None : BackgroundLayer
     data class Preset(val preset: ReaderBackgroundPreset) : BackgroundLayer
     data class Image(val file: File) : BackgroundLayer
+    data class Custom(val palette: ReaderPalette) : BackgroundLayer
 }
 
 /** Чистая функция решения рендер-ветки: пусто -> None, пресет по id -> Preset, иначе файл -> Image. */
@@ -118,6 +119,7 @@ internal fun backgroundLayer(
     fileResolver: (String) -> File? = { BackgroundImageLoader.resolveFile(it) },
 ): BackgroundLayer = when {
     bg.isBlank() -> BackgroundLayer.None
+    bg.startsWith("palette:") -> ReaderPalette.decode(bg)?.let { BackgroundLayer.Custom(it) } ?: BackgroundLayer.None
     else -> presets.firstOrNull { it.id == bg }?.let { BackgroundLayer.Preset(it) }
         ?: fileResolver(bg)?.let { BackgroundLayer.Image(it) }
         ?: BackgroundLayer.None

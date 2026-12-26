@@ -177,7 +177,196 @@ internal fun StyleSettingDialog(
     ) {
         val scrollState = rememberScrollState()
         val isScrolling by remember { derivedStateOf { scrollState.isScrollInProgress } }
-        Column(modifier = Modifier.padding(vertical = 16.dp).verticalScroll(scrollState)) {
+        var expanded by rememberSaveable { mutableStateOf(true) }
+        var section by rememberSaveable { mutableStateOf(0) }
+        var legacyBackgrounds by rememberSaveable { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+            Text("Görünüm",style=MaterialTheme.typography.titleMedium)
+            TextButton(onClick={expanded=!expanded}){Text(if(expanded) "Daralt ▴" else "Genişlet ▾")}
+        }
+        if (!expanded) {
+            ReaderPalettePanel(-1,state.readerBackground.value,state.textColor.value,contrastMode,contrastOffset,
+                onBackgroundChanged,onTextColorChanged,{}, {})
+        } else {
+            LazyRow(contentPadding=PaddingValues(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                items(listOf("Renk","Efekt","Yazı","Profiller").withIndex().toList()){item->
+                    FilterChip(selected=section==item.index,onClick={section=item.index},label={Text(item.value)})
+                }
+            }
+            androidx.compose.runtime.LaunchedEffect(section) { scrollState.scrollTo(0) }
+            Column(modifier = Modifier.padding(bottom=12.dp).verticalScroll(scrollState)) {
+                ReaderPalettePanel(section,state.readerBackground.value,state.textColor.value,contrastMode,contrastOffset,
+                    onBackgroundChanged,onTextColorChanged,
+                    {appPreferences.READER_TEXT_COLOR_MODE.value=if(it) "contrast" else "manual"},
+                    {appPreferences.READER_TEXT_CONTRAST_OFFSET.value=it})
+                if(section==1){
+                    TextButton(onClick={legacyBackgrounds=!legacyBackgrounds},modifier=Modifier.padding(horizontal=12.dp)){
+                        Text(if(legacyBackgrounds) "Hazır zeminler ve resimler ▴" else "Hazır zeminler ve resimler ▾")
+                    }
+                    if(legacyBackgrounds){
+        // Background — пресеты-градиенты, свои картинки и «Авто», по образцу ряда цвета текста.
+        val currentBackground = state.readerBackground.value
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+        ) {
+            Icon(
+                Icons.Outlined.FormatColorFill,
+                null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = stringResource(R.string.reader_background),
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(
+                listOf("") +
+                    ReaderBackgroundPresets.map { it.id } +
+                    BackgroundImageLoader.availableBackgrounds.value.map { "background_file:" + it.name }
+            ) { value ->
+                val selected = currentBackground == value
+                val borderModifier = Modifier.border(
+                    width = if (selected) 3.dp else 0.dp,
+                    color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                    shape = CircleShape
+                )
+                when {
+                    value.isEmpty() -> {
+                        val autoDesc = stringResource(R.string.reader_background_auto)
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .then(borderModifier)
+                                .semantics { contentDescription = autoDesc }
+                                .clickable {
+                                    onBackgroundChanged("")
+                                    // ponytail: сброс фона на «Авто» возвращает и цвет текста к теме.
+                                    if (!contrastMode) onTextColorChanged("")
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "A",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (selected) MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    else -> {
+                        val preset = ReaderBackgroundPresets.firstOrNull { it.id == value }
+                        if (preset != null) {
+                            val presetName = stringResource(preset.nameRes)
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Brush.verticalGradient(preset.colors))
+                                    .then(borderModifier)
+                                    .semantics { contentDescription = presetName }
+                                    .clickable {
+                                        onBackgroundChanged(value)
+                                        // ponytail: цвет текста подбирается под пресет для читаемости.
+                                        if (!contrastMode) onTextColorChanged(preset.textColor)
+                                    },
+                            )
+                        } else {
+                            AsyncImage(
+                                model = BackgroundImageLoader.resolveFile(value),
+                                contentDescription = stringResource(R.string.reader_background_custom),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .then(borderModifier)
+                                    .clickable { onBackgroundChanged(value) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+        ) {
+            TextButton(
+                onClick = onDoAskForImage { uri ->
+                    scope.launch {
+                        backgroundLoader.importBackgroundImage(uri).onFailure { e ->
+                            Toast.makeText(
+                                context,
+                                e.message ?: "Background import failed",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }.onSuccess {
+                            // ponytail: после импорта автоматически выбираем imported картинку как фон.
+                            // Имя файла вычисляем из URI так же, как в importBackgroundImage,
+                            // чтобы не дублировать логику и не полагаться на порядок сортировки.
+                            val rawName = context.contentResolver
+                                .query(uri, null, null, null, null)?.use { cursor ->
+                                    if (cursor.moveToFirst()) {
+                                        val idx = cursor.getColumnIndex(
+                                            android.provider.OpenableColumns.DISPLAY_NAME
+                                        )
+                                        if (idx >= 0) cursor.getString(idx) else null
+                                    } else null
+                                } ?: uri.lastPathSegment ?: "image"
+                            var fileName = BackgroundImageLoader.sanitizeFileName(rawName)
+                            if (!BackgroundImageLoader.isValidImageExtension(fileName)) {
+                                fileName += ".png"
+                            }
+                            onBackgroundChanged("background_file:$fileName")
+                        }
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    Icons.Outlined.FileUpload,
+                    null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.reader_background_custom))
+            }
+            if (BackgroundImageLoader.isImported(currentBackground)) {
+                TextButton(
+                    onClick = {
+                        if (appearanceStore.usesBackground(currentBackground)) {
+                            Toast.makeText(context, "Remove saved styles using this background first", Toast.LENGTH_LONG).show()
+                        } else {
+                            backgroundLoader.deleteBackground(currentBackground)
+                            onBackgroundChanged("")
+                        }
+                    }
+                ) {
+                    Icon(
+                        Icons.Outlined.Delete,
+                        null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.reader_background_delete))
+                }
+            }
+        }
+                    }
+                }
+                if(section==2){
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.End,
@@ -186,66 +375,6 @@ internal fun StyleSettingDialog(
                 Text(stringResource(R.string.typography_reset), color = colorAccent())
             }
         }
-        // Text size
-        // All appearance fields (including the current wallpaper and font) are saved together.
-        Text(
-            text = "Saved reading styles",
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedTextField(
-                value = newAppearanceName,
-                onValueChange = { newAppearanceName = it.take(48) },
-                label = { Text("Style name") },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(
-                enabled = newAppearanceName.isNotBlank(),
-                onClick = {
-                    if (appearanceStore.save(newAppearanceName)) {
-                        savedAppearanceNames = appearanceStore.names()
-                        newAppearanceName = ""
-                        Toast.makeText(context, "Reading style saved", Toast.LENGTH_SHORT).show()
-                    } else Toast.makeText(context, "Could not save reading style", Toast.LENGTH_SHORT).show()
-                },
-            ) { Text("Save") }
-        }
-        if (savedAppearanceNames.isNotEmpty()) {
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                items(savedAppearanceNames) { name ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        FilterChip(
-                            selected = false,
-                            onClick = {
-                                val outcome = appearanceStore.apply(name)
-                                if (outcome.success) onAppearanceApplied(outcome.recreate, outcome.reload)
-                                else Toast.makeText(context, "Style's background is missing", Toast.LENGTH_SHORT).show()
-                            },
-                            label = { Text(name, maxLines = 1) },
-                        )
-                        IconButton(
-                            onClick = {
-                                if (appearanceStore.remove(name))
-                                    savedAppearanceNames = appearanceStore.names()
-                            },
-                            modifier = Modifier.size(32.dp),
-                        ) {
-                            Icon(Icons.Outlined.Delete, contentDescription = "Delete $name", modifier = Modifier.size(16.dp))
-                        }
-                    }
-                }
-            }
-        }
-
         var currentTextSize by remember(state.textSize.value) { mutableFloatStateOf(state.textSize.value) }
         ReaderStepControl(
             label = stringResource(R.string.text_size),
@@ -722,305 +851,66 @@ internal fun StyleSettingDialog(
             }
         }
 
-        // Text color
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-        ) {
-            Icon(
-                Icons.Outlined.FormatColorFill,
-                null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = stringResource(R.string.reader_text_color),
-                style = MaterialTheme.typography.labelMedium,
-            )
-        }
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            FilterChip(
-                selected = !contrastMode,
-                onClick = { appPreferences.READER_TEXT_COLOR_MODE.value = "manual" },
-                label = { Text("Color") },
-            )
-            FilterChip(
-                selected = contrastMode,
-                onClick = { appPreferences.READER_TEXT_COLOR_MODE.value = "contrast" },
-                label = { Text("Background contrast") },
-            )
-        }
-        if (contrastMode) {
-            Text(
-                "Positive values increase contrast against the background; negative values reverse it.",
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 12.dp),
-            )
-            ReaderStepControl(
-                label = "Contrast",
-                value = contrastOffset,
-                valueRange = -100f..100f,
-                step = 1f,
-                onValueChange = { appPreferences.READER_TEXT_CONTRAST_OFFSET.value = it },
-                valueText = "%+.0f".format(contrastOffset),
-                enabled = !isScrolling,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-            )
-        } else {
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(listOf("") + TextColorPalette) { hex ->
-                if (hex.isEmpty()) {
-                    val autoSelected = state.textColor.value.isEmpty()
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .border(
-                                width = if (autoSelected) 3.dp else 0.dp,
-                                color = if (autoSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                                shape = CircleShape
-                            )
-                            .clickable { onTextColorChanged("") },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "A",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (autoSelected) MaterialTheme.colorScheme.onSurface
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    val selected = state.textColor.value.uppercase() == hex
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(Color(safeParseColor(hex)))
-                            .border(
-                                width = if (selected) 3.dp else 0.dp,
-                                color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                                shape = CircleShape
-                            )
-                            .clickable { onTextColorChanged(hex) }
-                    )
                 }
-            }
-        }
-        val parsedColor = safeParseColor(state.textColor.value)
-        val red = ((parsedColor shr 16) and 0xFF).toFloat()
-        val green = ((parsedColor shr 8) and 0xFF).toFloat()
-        val blue = (parsedColor and 0xFF).toFloat()
-        ReaderStepControl(
-            label = stringResource(R.string.manga_color_filter_red),
-            step = 1f,
-            value = red,
-            valueRange = 0f..255f,
-            onValueChange = { r ->
-                val argb = 0xFF000000.toInt() or (r.toInt() shl 16) or (green.toInt() shl 8) or blue.toInt()
-                onTextColorChanged("%08X".format(argb))
-            },
-            valueText = "%.0f".format(red),
-            enabled = !isScrolling,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                if(section==3){
+        // All appearance fields (including the current wallpaper and font) are saved together.
+        Text(
+            text = "Saved reading styles",
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
         )
-        ReaderStepControl(
-            label = stringResource(R.string.manga_color_filter_green),
-            step = 1f,
-            value = green,
-            valueRange = 0f..255f,
-            onValueChange = { g ->
-                val argb = 0xFF000000.toInt() or (red.toInt() shl 16) or (g.toInt() shl 8) or blue.toInt()
-                onTextColorChanged("%08X".format(argb))
-            },
-            valueText = "%.0f".format(green),
-            enabled = !isScrolling,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-        )
-        ReaderStepControl(
-            label = stringResource(R.string.manga_color_filter_blue),
-            step = 1f,
-            value = blue,
-            valueRange = 0f..255f,
-            onValueChange = { b ->
-                val argb = 0xFF000000.toInt() or (red.toInt() shl 16) or (green.toInt() shl 8) or b.toInt()
-                onTextColorChanged("%08X".format(argb))
-            },
-            valueText = "%.0f".format(blue),
-            enabled = !isScrolling,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-        )
-        }
-
-        // Background — пресеты-градиенты, свои картинки и «Авто», по образцу ряда цвета текста.
-        val currentBackground = state.readerBackground.value
         Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
         ) {
-            Icon(
-                Icons.Outlined.FormatColorFill,
-                null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
+            OutlinedTextField(
+                value = newAppearanceName,
+                onValueChange = { newAppearanceName = it.take(48) },
+                label = { Text("Style name") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = stringResource(R.string.reader_background),
-                style = MaterialTheme.typography.labelMedium,
-            )
-        }
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(
-                listOf("") +
-                    ReaderBackgroundPresets.map { it.id } +
-                    BackgroundImageLoader.availableBackgrounds.value.map { "background_file:" + it.name }
-            ) { value ->
-                val selected = currentBackground == value
-                val borderModifier = Modifier.border(
-                    width = if (selected) 3.dp else 0.dp,
-                    color = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                    shape = CircleShape
-                )
-                when {
-                    value.isEmpty() -> {
-                        val autoDesc = stringResource(R.string.reader_background_auto)
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .then(borderModifier)
-                                .semantics { contentDescription = autoDesc }
-                                .clickable {
-                                    onBackgroundChanged("")
-                                    // ponytail: сброс фона на «Авто» возвращает и цвет текста к теме.
-                                    if (!contrastMode) onTextColorChanged("")
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "A",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) MaterialTheme.colorScheme.onSurface
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    else -> {
-                        val preset = ReaderBackgroundPresets.firstOrNull { it.id == value }
-                        if (preset != null) {
-                            val presetName = stringResource(preset.nameRes)
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(Brush.verticalGradient(preset.colors))
-                                    .then(borderModifier)
-                                    .semantics { contentDescription = presetName }
-                                    .clickable {
-                                        onBackgroundChanged(value)
-                                        // ponytail: цвет текста подбирается под пресет для читаемости.
-                                        if (!contrastMode) onTextColorChanged(preset.textColor)
-                                    },
-                            )
-                        } else {
-                            AsyncImage(
-                                model = BackgroundImageLoader.resolveFile(value),
-                                contentDescription = stringResource(R.string.reader_background_custom),
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .then(borderModifier)
-                                    .clickable { onBackgroundChanged(value) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-        ) {
             TextButton(
-                onClick = onDoAskForImage { uri ->
-                    scope.launch {
-                        backgroundLoader.importBackgroundImage(uri).onFailure { e ->
-                            Toast.makeText(
-                                context,
-                                e.message ?: "Background import failed",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }.onSuccess {
-                            // ponytail: после импорта автоматически выбираем imported картинку как фон.
-                            // Имя файла вычисляем из URI так же, как в importBackgroundImage,
-                            // чтобы не дублировать логику и не полагаться на порядок сортировки.
-                            val rawName = context.contentResolver
-                                .query(uri, null, null, null, null)?.use { cursor ->
-                                    if (cursor.moveToFirst()) {
-                                        val idx = cursor.getColumnIndex(
-                                            android.provider.OpenableColumns.DISPLAY_NAME
-                                        )
-                                        if (idx >= 0) cursor.getString(idx) else null
-                                    } else null
-                                } ?: uri.lastPathSegment ?: "image"
-                            var fileName = BackgroundImageLoader.sanitizeFileName(rawName)
-                            if (!BackgroundImageLoader.isValidImageExtension(fileName)) {
-                                fileName += ".png"
-                            }
-                            onBackgroundChanged("background_file:$fileName")
-                        }
-                    }
+                enabled = newAppearanceName.isNotBlank(),
+                onClick = {
+                    if (appearanceStore.save(newAppearanceName)) {
+                        savedAppearanceNames = appearanceStore.names()
+                        newAppearanceName = ""
+                        Toast.makeText(context, "Reading style saved", Toast.LENGTH_SHORT).show()
+                    } else Toast.makeText(context, "Could not save reading style", Toast.LENGTH_SHORT).show()
                 },
-                modifier = Modifier.weight(1f)
+            ) { Text("Save") }
+        }
+        if (savedAppearanceNames.isNotEmpty()) {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(
-                    Icons.Outlined.FileUpload,
-                    null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.reader_background_custom))
-            }
-            if (BackgroundImageLoader.isImported(currentBackground)) {
-                TextButton(
-                    onClick = {
-                        if (appearanceStore.usesBackground(currentBackground)) {
-                            Toast.makeText(context, "Remove saved styles using this background first", Toast.LENGTH_LONG).show()
-                        } else {
-                            backgroundLoader.deleteBackground(currentBackground)
-                            onBackgroundChanged("")
+                items(savedAppearanceNames) { name ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                val outcome = appearanceStore.apply(name)
+                                if (outcome.success) onAppearanceApplied(outcome.recreate, outcome.reload)
+                                else Toast.makeText(context, "Style's background is missing", Toast.LENGTH_SHORT).show()
+                            },
+                            label = { Text(name, maxLines = 1) },
+                        )
+                        IconButton(
+                            onClick = {
+                                if (appearanceStore.remove(name))
+                                    savedAppearanceNames = appearanceStore.names()
+                            },
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(Icons.Outlined.Delete, contentDescription = "Delete $name", modifier = Modifier.size(16.dp))
                         }
                     }
-                ) {
-                    Icon(
-                        Icons.Outlined.Delete,
-                        null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.reader_background_delete))
                 }
             }
         }
-
         // Dark mode chips (compact)
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1098,7 +988,8 @@ internal fun StyleSettingDialog(
                 )
             }
         }
-        Spacer(Modifier.padding(bottom = 4.dp))
+                }
+            }
         }
     }
 }
@@ -1168,11 +1059,6 @@ private fun getThemeAccentColor(theme: AppTheme): Long = when (theme) {
     AppTheme.SAPPHIRE -> 0xFF1E88E5
 }
 
-private val TextColorPalette = listOf(
-    "FF000000", "FF212121", "FF616161", "FFFFFFFF",
-    "FF3B2F1E", "FF1A237E", "FF0D47A1", "FF1B5E20",
-    "FFB71C1C", "FF4A148C", "FF004D40", "FFBF360C",
-)
 
 // MIME-типы, под которыми Android отдаёт TTF/OTF-шрифты в системном пикере.
 private val FONT_MIME_TYPES = arrayOf(
@@ -1184,8 +1070,6 @@ private val FONT_MIME_TYPES = arrayOf(
     "application/font-sfnt",
 )
 
-private fun safeParseColor(hex: String): Int =
-    runCatching { android.graphics.Color.parseColor("#$hex") }.getOrElse { 0xFF333333.toInt() }
 /**
  * Compact discrete adjustments. Unlike a dragged slider, each tap commits
  * one stable value and avoids dozens of expensive reader rebinds per gesture.

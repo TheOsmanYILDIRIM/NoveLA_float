@@ -53,7 +53,7 @@ jobs:
         run: sed -i '/org\.gradle\.java\.home/d' gradle.properties
 
       - name: Test regex import and reader replacement
-        run: ./gradlew :core:testDebugUnitTest --tests 'my.noveldokusha.core.models.RegexRuleBatchTest' --tests 'my.noveldokusha.core.appPreferences.PortableSettingsBackupTest' :features:reader:testDebugUnitTest --tests 'my.noveldokusha.features.reader.tools.ApplyUserRegexRulesTest' --tests 'my.noveldokusha.features.reader.ReaderScrollMotionTest' -PlocalPropertiesFilePath=custom.properties
+        run: ./gradlew :core:testDebugUnitTest --tests 'my.noveldokusha.core.models.RegexRuleBatchTest' --tests 'my.noveldokusha.core.appPreferences.PortableSettingsBackupTest' :features:reader:testDebugUnitTest --tests 'my.noveldokusha.features.reader.tools.ApplyUserRegexRulesTest' --tests 'my.noveldokusha.features.reader.ReaderScrollMotionTest' --tests 'my.noveldokusha.features.reader.ui.ReaderPaletteTest' -PlocalPropertiesFilePath=custom.properties
 
       - name: Test narrator gain and TTS calibration
         run: ./gradlew :tooling:text_to_speech:testDebugUnitTest --tests 'my.noveldokusha.text_to_speech.TextToSpeechManagerCalibrationTest' -PlocalPropertiesFilePath=custom.properties

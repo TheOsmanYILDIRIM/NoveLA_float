@@ -206,6 +206,7 @@ internal fun ReaderScreen(
             is BackgroundLayer.Preset -> Spacer(
                 Modifier.fillMaxSize().background(Brush.verticalGradient(layer.preset.colors))
             )
+            is BackgroundLayer.Custom -> Spacer(Modifier.fillMaxSize().readerPaletteBackground(layer.palette))
             is BackgroundLayer.Image -> AsyncImage(
                 model = layer.file,
                 contentDescription = null,

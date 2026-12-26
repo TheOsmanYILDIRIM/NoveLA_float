@@ -85,6 +85,8 @@ import my.noveldokusha.features.reader.tools.BackgroundImageLoader
 import my.noveldokusha.features.reader.tools.FontsLoader
 import my.noveldokusha.features.reader.ui.ReaderScreen
 import my.noveldokusha.features.reader.ui.ReaderTextContrast
+import my.noveldokusha.features.reader.ui.ReaderPalette
+import my.noveldokusha.features.reader.ui.readerColors
 import my.noveldokusha.features.reader.ui.ReaderScreenState
 import my.noveldokusha.features.reader.ui.ReaderViewHandlersActions
 import my.noveldokusha.navigation.NavigationRoutes
@@ -308,7 +310,7 @@ class ReaderActivity : BaseActivity() {
             // track SharedPreferences writes and can leave the wallpaper mask stale.
             appPreferences.READER_BACKGROUND_IMAGE.flow()
                 .collectLatest { selection ->
-                    val wallpaper = withContext(Dispatchers.IO) {
+                    val wallpaper = if (selection.startsWith("background_file:")) withContext(Dispatchers.IO) {
                         runCatching {
                             val file = BackgroundImageLoader.resolveFile(selection)
                                 ?: return@runCatching null
@@ -322,7 +324,7 @@ class ReaderActivity : BaseActivity() {
                             BitmapFactory.decodeFile(file.absolutePath,
                                 BitmapFactory.Options().apply { inSampleSize = sample })
                         }.getOrNull()
-                    }
+                    } else null
                     contrastWallpaper = wallpaper
                     updateContrastTextColor()
                     // The background file can change independently of the text style.
@@ -669,7 +671,8 @@ class ReaderActivity : BaseActivity() {
             }
 
             Theme(themeProvider) {
-                readerTheme {
+                val palette = ReaderPalette.decode(viewModel.state.settings.style.readerBackground.value)
+                readerTheme(readerColors = palette?.readerColors() ?: my.noveldokusha.coreui.theme.DefaultReaderColorConfig) {
                     SetSystemBarTransparent()
 
                     // Reader info

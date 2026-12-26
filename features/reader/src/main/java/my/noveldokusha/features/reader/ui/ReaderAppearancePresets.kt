@@ -142,23 +142,11 @@ internal object ReaderTextContrast {
 
     fun color(background: String, offset: Float, wallpaper: Bitmap?, darkFallback: Boolean): String {
         val base = backgroundColor(background, wallpaper, darkFallback)
-        val r = Color.red(base)
-        val g = Color.green(base)
-        val b = Color.blue(base)
-        val luminance = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255f
-        // Positive values increase contrast on both light and dark wallpapers.
-        // Negative values deliberately move toward the background's luminance.
-        val direction = if (luminance >= .5f) -1f else 1f
-        val delta = direction * offset.coerceIn(-100f, 100f) * 2.55f
-        val result = Color.rgb(
-            (r + delta).toInt().coerceIn(0, 255),
-            (g + delta).toInt().coerceIn(0, 255),
-            (b + delta).toInt().coerceIn(0, 255),
-        )
-        return "%08X".format(result)
+        return paletteHex(paletteContrast(base, offset))
     }
 
     private fun backgroundColor(background: String, wallpaper: Bitmap?, darkFallback: Boolean): Int {
+        ReaderPalette.decode(background)?.let { return it.base }
         val preset = ReaderBackgroundPresets.firstOrNull { it.id == background }
         if (preset != null) return preset.colors[preset.colors.size / 2].toArgb()
         if (BackgroundImageLoader.isImported(background) && wallpaper != null &&
