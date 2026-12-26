@@ -73,16 +73,14 @@ internal fun ReaderPalettePanel(
     Column(Modifier.padding(horizontal=12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
         val previewBackground = if (showOriginalPreset && preset != null)
             Modifier.background(Brush.verticalGradient(preset.colors)) else Modifier.readerPaletteBackground(draft)
-        Box(Modifier.fillMaxWidth().height(if(section == -1) 54.dp else 86.dp).clip(RoundedCornerShape(12.dp))
+        Box(Modifier.fillMaxWidth().height(86.dp).clip(RoundedCornerShape(12.dp))
             .then(previewBackground)) {
             if (showOriginalImage) AsyncImage(model=BackgroundImageLoader.resolveFile(background),
                 contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
             Column(Modifier.align(Alignment.CenterStart).padding(horizontal=16.dp)) {
                 Text("Bir yolculuğun başlangıcı", color=Color(previewInk),fontSize=15.sp)
-                if(section != -1) {
-                    Spacer(Modifier.height(5.dp))
-                    Text("Rüzgâr, uzak tepelerin arasından\nsessizce geçip gitti.",color=Color(previewInk),fontSize=13.sp)
-                }
+                Spacer(Modifier.height(5.dp))
+                Text("Rüzgâr, uzak tepelerin arasından\nsessizce geçip gitti.",color=Color(previewInk),fontSize=13.sp)
             }
         }
         if (section==0) {

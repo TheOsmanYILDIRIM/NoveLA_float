@@ -33,7 +33,7 @@ import org.junit.runner.RunWith
 class ReaderAppearanceVisualTest {
     @get:Rule val rule = createComposeRule()
 
-    @Test fun expandedEffectAndCollapsedViews() {
+    @Test fun colorEffectTypographyAndProfiles() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = AppPreferences(context)
         val initial = ReaderPalette(0xFF203A35.toInt())
@@ -81,25 +81,25 @@ class ReaderAppearanceVisualTest {
                 }
             }
         }
-        rule.onNodeWithText("Daralt ▴").assertExists()
-        capture(context,"appearance-color")
+        rule.onNodeWithText("Daralt ▴").assertDoesNotExist()
+        rule.onNodeWithText("Renk").assertExists()
+        capture("appearance-color")
         rule.onNodeWithText("Efekt").performClick()
         rule.onNodeWithText("Gradyan").performClick()
         rule.runOnIdle { assertEquals(PaletteEffect.LINEAR,ReaderPalette.decode(background.value)?.effect) }
-        capture(context,"appearance-effect")
-        rule.onNodeWithText("Daralt ▴").performClick()
-        rule.onNodeWithText("Genişlet ▾").assertExists()
-        rule.onNodeWithText("Efekt").assertDoesNotExist()
-        capture(context,"appearance-collapsed")
-        rule.onNodeWithText("Genişlet ▾").performClick()
         rule.onNodeWithText("Yoğunluk").assertExists()
+        capture("appearance-effect")
+        rule.onNodeWithText("Profiller").performClick()
+        capture("appearance-profiles")
+        rule.onNodeWithText("Yazı").performClick()
+        capture("appearance-typography")
     }
 
-    private fun capture(context: Context,name: String) {
+    private fun capture(name: String) {
         rule.waitForIdle()
         val screenshot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
             ?: error("Native Android screenshot unavailable")
-        val directory = checkNotNull(context.getExternalFilesDir(null))
+        val directory = InstrumentationRegistry.getInstrumentation().context.filesDir
         File(directory,"$name.jpg").outputStream().use { check(screenshot.compress(Bitmap.CompressFormat.JPEG,85,it)) }
         screenshot.recycle()
     }

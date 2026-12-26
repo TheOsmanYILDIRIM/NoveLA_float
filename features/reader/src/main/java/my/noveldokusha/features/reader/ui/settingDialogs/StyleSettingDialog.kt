@@ -177,18 +177,8 @@ internal fun StyleSettingDialog(
     ) {
         val scrollState = rememberScrollState()
         val isScrolling by remember { derivedStateOf { scrollState.isScrollInProgress } }
-        var expanded by rememberSaveable { mutableStateOf(true) }
         var section by rememberSaveable { mutableStateOf(0) }
         var legacyBackgrounds by rememberSaveable { mutableStateOf(false) }
-        Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp),
-            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-            Text("Görünüm",style=MaterialTheme.typography.titleMedium)
-            TextButton(onClick={expanded=!expanded}){Text(if(expanded) "Daralt ▴" else "Genişlet ▾")}
-        }
-        if (!expanded) {
-            ReaderPalettePanel(-1,state.readerBackground.value,state.textColor.value,contrastMode,contrastOffset,
-                onBackgroundChanged,onTextColorChanged,{}, {})
-        } else {
             LazyRow(contentPadding=PaddingValues(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 items(listOf("Renk","Efekt","Yazı","Profiller").withIndex().toList()){item->
                     FilterChip(selected=section==item.index,onClick={section=item.index},label={Text(item.value)})
@@ -991,7 +981,6 @@ internal fun StyleSettingDialog(
         }
                 }
             }
-        }
     }
 }
 

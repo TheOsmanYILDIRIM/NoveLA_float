@@ -165,6 +165,6 @@ jobs:
           for file in visual/*/*.jpg; do
             [ -s "$file" ] || continue
             echo "VISUAL_BEGIN:$file"
-            base64 -w 0 "$file"; echo
+            base64 -w 120 "$file"
             echo "VISUAL_END"
           done
